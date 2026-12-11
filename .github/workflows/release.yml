@@ -53,6 +53,11 @@ name: release
 on:
   push:
     tags: ["v*"]
+  # A dry run by hand (Actions, release, Run workflow): every job that builds an
+  # asset runs on the chosen branch and uploads it, at the version the tree
+  # carries; the tag's checks (the tag's version, Package.swift's checksum) and
+  # the release job (the draft, its attestation) are left out.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -91,7 +96,13 @@ jobs:
 
       - name: The tag and every package name one version
         id: version
-        run: echo "version=$(scripts/ci/release-version.sh "$GITHUB_REF_NAME")" >> "$GITHUB_OUTPUT"
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "version=$(scripts/ci/release-version.sh "$GITHUB_REF_NAME")" >> "$GITHUB_OUTPUT"
+          else
+            # A dry run: the version the tree carries, every package checked against it.
+            echo "version=$(scripts/ci/release-version.sh)" >> "$GITHUB_OUTPUT"
+          fi
 
   # The Midnight-derived test fixtures (.github/actions/fixtures): made once per
   # change of their pins by ci/fetch-fixtures.sh, restored by every job below
@@ -269,6 +280,7 @@ jobs:
         run: scripts/build-xcframework.sh --zip --out "$RUNNER_TEMP/ios"
 
       - name: The archive is the one Package.swift names
+        if: github.ref_type == 'tag'
         run: scripts/ci/check-swift-release.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/ios/Pnp.xcframework.zip"
 
       - uses: actions/cache@v4
@@ -559,6 +571,7 @@ jobs:
   # ---------------------------------------------------------------------------
   release:
     needs: [version, android, ios, packages]
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: release

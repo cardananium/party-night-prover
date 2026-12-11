@@ -20,7 +20,7 @@
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run build --workspace @cardananium/prover-core --workspace @cardananium/prover-web && npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present",
+    "test": "npm run build && npm run test --workspaces --if-present",
     "gate": "node scripts/pack-gate.mjs",
     "sync-artefacts": "node scripts/sync-artefacts.mjs"
   },

@@ -993,11 +993,15 @@ One version covers every package, and a release is the tag `v<version>`.
 library all carry it.
 
 On that tag, `.github/workflows/release.yml` builds the AAR and its native-symbols zip
-(checked by `scripts/ci/check-aar.sh`), the browser modules and the four npm tarballs,
+(checked by `scripts/ci/check-aar.sh`), the browser modules and the five npm tarballs,
 with the React Native package's checksum written from the AAR it uploads. It refuses an
 asset that carries a path of the build machine
 (`packages/scripts/check-no-home-paths.mjs`) or a React Native tarball that names another
 AAR. Then it creates a draft GitHub Release with the assets and `SHA256SUMS`.
+
+The same workflow runs by hand as a dry run (Actions, release, Run workflow, on a branch):
+it builds every asset at the version the tree carries and uploads them to the run, without
+the tag's checks, the draft or the attestation.
 
 Publishing the draft is the one deliberate step of a release. A draft's assets return 404
 to everyone else, so npm is published only then, by `.github/workflows/publish-npm.yml`

@@ -302,9 +302,11 @@ fn a_paused_proof_is_the_golden_with_the_parked_time_accounted_and_a_cancel_wake
         s1.prove_ms
     );
     // The progress snapshot agrees with the stats (its clock is the ms
-    // anchor's; both count the same park → resume span).
+    // anchor's; both count the same park → resume span). Each marks the span's
+    // ends at its own moment, a few ms apart on a busy machine (9 ms on
+    // GitHub's 4-core runner), so the bound is 25 ms.
     assert!(
-        p1.ms_paused.abs_diff(s1.ms_paused) <= 5,
+        p1.ms_paused.abs_diff(s1.ms_paused) <= 25,
         "progress ms_paused {} vs stats {}",
         p1.ms_paused,
         s1.ms_paused
