@@ -256,6 +256,11 @@ abstract class PnpProverTask extends DefaultTask {
   /** The entry's path under build/pnp, or null for an entry not taken. */
   static String target(String name) {
     String[] parts = name.split("/", -1)
+    // The Kotlin API's JNI bridge rides in the same AAR; React Native calls the
+    // C library directly and leaves it out.
+    if (parts.length == 3 && parts[0] == "jni" && parts[2] == "libpnp_jni.so" && parts[1] ==~ SEGMENT) {
+      return null
+    }
     boolean taken = (parts.length == 3 && parts[0] == "jni" && parts[2] == "libpnp.so") ||
       (parts.length > 4 && parts[0..3] == ["prefab", "modules", "pnp", "include"] && name.endsWith(".h"))
     if (!taken && !name.startsWith("jni/") && !name.startsWith("prefab/modules/pnp/include/")) {

@@ -595,6 +595,17 @@ fn estimate_prices_the_transaction_under_the_memory_budget() {
 /// of the proof. 64 MiB is the memory budget at which the shielded transfer's
 /// scratch does not stay in the RAM tier on any box (one proof at a time,
 /// the k=15 spend's scratch on the device).
+/// The scratch ceiling test's configuration: eight threads, whatever the
+/// machine has. The per-thread buffers are part of a proof's floor, so the
+/// plans the test reads (one proof at a time at 64 MiB, the scratch it keeps)
+/// depend on the thread count; with four (GitHub's runner) two proofs fit.
+fn pinned(scratch: &tempfile::TempDir, max_concurrency: usize) -> Config {
+    Config {
+        threads: 8,
+        ..config(scratch, max_concurrency, ThreadSplit::Shared)
+    }
+}
+
 #[test]
 fn the_scratch_ceiling_is_planned_enforced_and_costs_no_byte() {
     let _serial = serial();
@@ -620,10 +631,7 @@ fn the_scratch_ceiling_is_planned_enforced_and_costs_no_byte() {
             None => o,
         }
     };
-    let prover = Prover::new(
-        CacheKeys::default(),
-        config(&scratch, 0, ThreadSplit::Shared),
-    );
+    let prover = Prover::new(CacheKeys::default(), pinned(&scratch, 0));
 
     // The prediction: some scratch on the device, none of it under a scratch ceiling
     // nobody asked for, and the largest proof is the k=15 spend.
@@ -749,10 +757,7 @@ fn the_scratch_ceiling_is_planned_enforced_and_costs_no_byte() {
     let (_, wide) = prover
         .estimate_transaction(&bytes, &keys, &at(96, None))
         .unwrap();
-    let alone = Prover::new(
-        CacheKeys::default(),
-        config(&scratch, 1, ThreadSplit::Shared),
-    );
+    let alone = Prover::new(CacheKeys::default(), pinned(&scratch, 1));
     let (_, one) = alone
         .estimate_transaction(&bytes, &keys, &at(96, None))
         .unwrap();

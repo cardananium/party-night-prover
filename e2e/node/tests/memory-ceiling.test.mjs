@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { load, capOwnedMemory } from '../../../packages/core/src/pnp-loader.mjs';
 const bytes = readFileSync(new URL('../../../web/out/pnp_wasm.wasm', import.meta.url));
 
@@ -23,8 +23,13 @@ test('existing tighter ceiling is preserved and Buffer offsets are respected', a
   assert.throws(() => p.mem.grow(1), RangeError);
 });
 
-test('external shared memory must declare a maximum within the job cap', async () => {
-  const threaded = readFileSync(new URL('../../../web/out/pnp_wasm_threads.wasm', import.meta.url));
+const THREADED = new URL('../../../web/out/pnp_wasm_threads.wasm', import.meta.url);
+// The threads module needs a nightly's build-std (scripts/build-wasm.sh threads); a job that builds only
+// the single-thread modules skips this test by name.
+test('external shared memory must declare a maximum within the job cap', {
+  skip: !existsSync(THREADED) && 'web/out/pnp_wasm_threads.wasm is not built (scripts/build-wasm.sh threads)',
+}, async () => {
+  const threaded = readFileSync(THREADED);
   const oversized = new WebAssembly.Memory({initial:256, maximum:512, shared:true});
   await assert.rejects(load(threaded, null, null, {memory:oversized, maxPages:256}), WebAssembly.LinkError);
   const bounded = new WebAssembly.Memory({initial:256, maximum:256, shared:true});

@@ -128,6 +128,21 @@ else
   echo "artefacts: $verified file(s) verified against the manifest, $bad refused"
 fi
 
+# Ledger 9's set (generation 10: zswap/10, dust/10, and the SRS from k = 11)
+# for the ledger 9 tests, through the crate's fetcher, which verifies every
+# file against the ledger 9 manifest. PNP_FETCH_LEDGER9=0 leaves it out.
+if [[ "${PNP_FETCH_LEDGER9:-1}" != "0" ]]; then
+  # The crate's own source for ledger 9 (the curl loop's $src serves ledger 8's).
+  if ( cd "$root/rust" && MIDNIGHT_PP="$dir" \
+         cargo run --release --locked -q -p pnp-artefacts --example fetch -- \
+           --network ledger-9 --keys --k 11,12,13,14,15 ); then
+    echo "artefacts: ledger 9's set fetched and verified in $dir"
+  else
+    echo "artefacts: ledger 9's set could not be fetched; its tests skip by name under PNP_ALLOW_NO_ARTEFACTS"
+    missing=$((missing + 1))
+  fi
+fi
+
 if [[ "$missing" == "0" ]]; then
   echo "artefacts: complete in $dir"
 else
