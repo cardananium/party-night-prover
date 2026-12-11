@@ -158,11 +158,14 @@ It is the one test that needs the internet; `PNP_TEST_NETWORK=0` leaves it out.
 `Package.swift` at the tag must already name the release's archive, and SwiftPM reads `v` tags
 as versions. So the steps go in this order:
 
-1. **The checksum, before the tag.** Build the release archive from the commit to release, with
-   the Xcode and the Rust toolchain the release workflow uses (`XCODE_VERSION` in
-   `.github/workflows/release.yml`). `scripts/build-xcframework.sh --zip --out DIR` prints the
-   SHA-256 of `DIR/Pnp.xcframework.zip`. The nightly's `ios-packages` job prints the same
-   checksum for each commit in its summary.
+1. **The checksum, before the tag, from CI.** Run the nightly workflow on the commit to
+   release (by hand: Actions, nightly, Run workflow). Its `ios-packages` job builds the release
+   archive on the same runner image as the release workflow, prints its SHA-256 in the job's
+   summary and uploads it as the artifact `swift-archive-<commit>`. Two CI builds of one commit
+   give the same bytes. A build on another Mac does not, even with the same Xcode: the C
+   objects' debug information records the Xcode path, which shifts the stripped objects'
+   sections, and the object names carry a hash of the source paths. So take the checksum
+   from CI, not from `scripts/build-xcframework.sh --zip` on a workstation.
 2. **The checksum commit.** In `Package.swift`, set `releaseVersion` and `releaseChecksum` to
    that version and digest. The version is written without the `v`. There is one version for
    every package of the project, and the first is `0.1.0`. This commit changes `Package.swift`

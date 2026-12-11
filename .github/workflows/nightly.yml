@@ -187,8 +187,11 @@ jobs:
       - name: Tests on the release profile, shard ${{ matrix.shard }} of 4
         working-directory: rust
         run: |
+          # GitHub's runners have no GPU: the GPU backends' integration tests, which
+          # need a device, run where there is one (Building); their unit tests run here.
           cargo nextest run --workspace --release --locked --no-fail-fast \
-            --partition count:${{ matrix.shard }}/4
+            --partition count:${{ matrix.shard }}/4 \
+            -E 'not ((package(pnp-vulkan) or package(pnp-webgpu)) and kind(test))'
 
       - name: The byte gate on the release profile
         if: matrix.shard == 1
@@ -456,6 +459,13 @@ jobs:
             bindings/android/**/*.gradle.kts
             bindings/android/gradle/wrapper/gradle-wrapper.properties
 
+      # Maven Central answers 429 to busy runners: more retries, a longer backoff.
+      - name: Gradle's repository retries
+        run: |
+          mkdir -p ~/.gradle
+          printf '%s\n' 'systemProp.org.gradle.internal.repository.max.retries=8' \
+            'systemProp.org.gradle.internal.repository.initial.backoff=2000' >> ~/.gradle/gradle.properties
+
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -540,6 +550,14 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
+
+      # Maven Central answers 429 to busy runners: more retries, a longer backoff.
+      - name: Gradle's repository retries
+        run: |
+          mkdir -p ~/.gradle
+          printf '%s\n' 'systemProp.org.gradle.internal.repository.max.retries=8' \
+            'systemProp.org.gradle.internal.repository.initial.backoff=2000' >> ~/.gradle/gradle.properties
 
       - uses: actions/setup-node@v4
         with:
@@ -625,6 +643,14 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
+
+      # Maven Central answers 429 to busy runners: more retries, a longer backoff.
+      - name: Gradle's repository retries
+        run: |
+          mkdir -p ~/.gradle
+          printf '%s\n' 'systemProp.org.gradle.internal.repository.max.retries=8' \
+            'systemProp.org.gradle.internal.repository.initial.backoff=2000' >> ~/.gradle/gradle.properties
 
       - uses: actions/setup-node@v4
         with:
@@ -694,6 +720,14 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
+
+      # Maven Central answers 429 to busy runners: more retries, a longer backoff.
+      - name: Gradle's repository retries
+        run: |
+          mkdir -p ~/.gradle
+          printf '%s\n' 'systemProp.org.gradle.internal.repository.max.retries=8' \
+            'systemProp.org.gradle.internal.repository.initial.backoff=2000' >> ~/.gradle/gradle.properties
 
       - uses: actions/setup-node@v4
         with:
@@ -800,7 +834,8 @@ jobs:
           done
           if grep -E '^ +Compiling ' "$RUNNER_TEMP/rn-src/xcodebuild-second.log"; then echo "cargo compiled again"; exit 1; fi
           app="$RUNNER_TEMP/rn-src/DerivedData/Build/Products/Release-iphonesimulator/PnpExample.app"
-          grep -q ' T _pnp_prove_tx$' < <(nm -g "$app/PnpExample") || { echo "the app does not link libpnp"; exit 1; }
+          # An app's executable exports nothing, so the symbol is a local one (t), not a global (T).
+          grep -q -E ' [Tt] _pnp_prove_tx$' < <(nm "$app/PnpExample") || { echo "the app does not link libpnp"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         if: failure()

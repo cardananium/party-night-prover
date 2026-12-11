@@ -466,8 +466,11 @@ jobs:
       - name: Tests, shard ${{ matrix.shard }} of 4
         working-directory: rust
         run: |
+          # GitHub's runners have no GPU: the GPU backends' integration tests, which
+          # need a device, run where there is one (Building); their unit tests run here.
           cargo nextest run --workspace --release --locked --no-fail-fast \
-            --partition count:${{ matrix.shard }}/4
+            --partition count:${{ matrix.shard }}/4 \
+            -E 'not ((package(pnp-vulkan) or package(pnp-webgpu)) and kind(test))'
 
       # nextest does not run doctests, and two test binaries of the C ABI have to
       # run against the system allocator as well as the bundled one.

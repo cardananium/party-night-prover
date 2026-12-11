@@ -269,7 +269,7 @@ recorded in `Package.swift`. In a checkout, build it yourself:
 ```sh
 scripts/build-xcframework.sh                 # bindings/swift/Pnp.xcframework
 scripts/build-xcframework.sh --bench --out DIR   # the measurement build, with the embedded fixtures the byte gate proves
-scripts/build-xcframework.sh --zip --out DIR # a release build: DIR/Pnp.xcframework.zip and its SHA-256
+scripts/build-xcframework.sh --zip --out DIR # DIR/Pnp.xcframework.zip and its SHA-256 (a release's comes from CI)
 scripts/build-xcframework.sh --metallibs     # also rebuild the Metal libraries the package carries
 scripts/test-swift-package.sh --strict --prebuilt DIR  # the package's tests on an iPhone simulator
 scripts/test-swift-package.sh --device --prebuilt DIR  # the same on a paired iPhone, in a host app

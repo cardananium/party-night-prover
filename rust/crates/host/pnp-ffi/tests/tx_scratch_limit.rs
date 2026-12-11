@@ -99,7 +99,9 @@ impl Drop for Scratch {
 fn config(scratch: &CString, ledger: u32, limit: u64) -> PnpTxConfig {
     PnpTxConfig {
         abi_version: PNP_TX_ABI_V4,
-        threads: 0,
+        // Eight, whatever the machine has: the plan's concurrency at a small budget
+        // depends on the per-thread buffers (with four cores two proofs fit).
+        threads: 8,
         memory_bytes: PAGED,
         deadline_ms: 0,
         artefact_dir: std::ptr::null(),
@@ -243,7 +245,9 @@ fn a_proof_that_outgrows_its_share_fails_cleanly_and_the_next_call_is_the_golden
         generation: 9,
         scratch_dir: Some(scratch.path().to_path_buf()),
         memory_bytes: PAGED,
-        threads: 0,
+        // Eight, whatever the machine has: the plan's concurrency at a small budget
+        // depends on the per-thread buffers (with four cores two proofs fit).
+        threads: 8,
         sealing: Default::default(),
         ledger: PNP_LEDGER_V8,
         scratch_limit_bytes: limit,

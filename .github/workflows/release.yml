@@ -152,6 +152,14 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
+
+      # Maven Central answers 429 to busy runners: more retries, a longer backoff.
+      - name: Gradle's repository retries
+        run: |
+          mkdir -p ~/.gradle
+          printf '%s\n' 'systemProp.org.gradle.internal.repository.max.retries=8' \
+            'systemProp.org.gradle.internal.repository.initial.backoff=2000' >> ~/.gradle/gradle.properties
 
       - uses: actions/setup-node@v4
         with:
@@ -203,10 +211,12 @@ jobs:
   # iOS: Pnp.xcframework.zip, the Swift package's binary target (and the archive
   # the React Native package's iOS side takes). Package.swift at the tag must
   # already name this archive: its releaseVersion is the tag's version and its
-  # releaseChecksum the archive's SHA-256, which the maintainer records before
-  # tagging (bindings/swift/README.md, "Releasing"). The build is deterministic
-  # for the same Xcode and the pinned toolchain, so the archive built here from
-  # the tag must hash to it; scripts/ci/check-swift-release.sh stops the release
+  # releaseChecksum the archive's SHA-256, which the maintainer takes from the
+  # nightly's ios-packages job on the commit before tagging
+  # (bindings/swift/README.md, "Releasing"). Two builds on this runner image give
+  # the same bytes (checked 2026-12-11; a workstation's do not: the Xcode path in
+  # the C objects' debug information), so the archive built here from the tag
+  # must hash to it; scripts/ci/check-swift-release.sh stops the release
   # otherwise. The package's tests run in a simulator against this archive, and
   # the byte gate against a measurement build of the same commit, which is not
   # released.
