@@ -189,7 +189,10 @@ jobs:
         run: |
           # GitHub's runners have no GPU: the GPU backends' integration tests, which
           # need a device, run where there is one (Building); their unit tests run here.
+          # Two tests at a time: with both ledgers' artefacts the large proofs run, and
+          # four of them at once starved the 4-core, 16 GB runner until GitHub lost it.
           cargo nextest run --workspace --release --locked --no-fail-fast \
+            --test-threads 2 \
             --partition count:${{ matrix.shard }}/4 \
             -E 'not ((package(pnp-vulkan) or package(pnp-webgpu)) and kind(test))'
 
@@ -834,8 +837,10 @@ jobs:
           done
           if grep -E '^ +Compiling ' "$RUNNER_TEMP/rn-src/xcodebuild-second.log"; then echo "cargo compiled again"; exit 1; fi
           app="$RUNNER_TEMP/rn-src/DerivedData/Build/Products/Release-iphonesimulator/PnpExample.app"
-          # An app's executable exports nothing, so the symbol is a local one (t), not a global (T).
-          grep -q -E ' [Tt] _pnp_prove_tx$' < <(nm "$app/PnpExample") || { echo "the app does not link libpnp"; exit 1; }
+          # A release app's executable keeps no symbol of the library (it exports nothing,
+          # and its local symbols are stripped); the library's panic locations, which name
+          # its source files, are in it when it is linked.
+          grep -a -q 'crates/host/pnp-ffi/src/' "$app/PnpExample" || { echo "the app does not link libpnp"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         if: failure()
