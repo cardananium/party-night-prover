@@ -125,6 +125,36 @@ fn hex_digest(name: &str) -> Option<&str> {
         .then_some(name)
 }
 
+/// An exclusive hold on one key index (`<dir>/<digest>.lock`), released when
+/// dropped. Whoever reopens or installs the index `<digest>` in `dir` holds it
+/// from the first look at the files to the head's commit, so two provers, in
+/// one process or in two, never install the same index at once: the second
+/// waits, then reopens what the first installed. Every native path that
+/// writes an index takes it (`pnp_artefacts::index::install`, the transaction
+/// API's native host, the C ABI's paged context). The lock file stays; the
+/// sweep removes it with the index it names.
+#[cfg(not(target_arch = "wasm32"))]
+#[must_use = "the index is held only while the lock lives"]
+#[derive(Debug)]
+pub struct IndexLock {
+    _file: fs::File,
+}
+
+/// Take the [`IndexLock`] of `digest` in `dir`, waiting while another holder
+/// has it. `dir` is created when missing.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn lock(dir: &Path, digest: &[u8; 32]) -> std::io::Result<IndexLock> {
+    fs::create_dir_all(dir)?;
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(dir.join(format!("{}.lock", hex(digest))))?;
+    file.lock()?;
+    Ok(IndexLock { _file: file })
+}
+
 fn hex(d: &[u8; 32]) -> String {
     d.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -187,10 +217,11 @@ pub fn sweep_except(
         }
     }
 
-    // The indexes: `<digest>.index`, `<digest>.head`, `<digest>.head.tmp`.
+    // The indexes: `<digest>.index`, `<digest>.head`, `<digest>.head.tmp`, and the lock
+    // (`<digest>.lock`, [`lock`]).
     let mut digests = std::collections::BTreeSet::new();
     for name in &names {
-        for ext in [".index", ".head", ".head.tmp"] {
+        for ext in [".index", ".head", ".head.tmp", ".lock"] {
             if let Some(d) = name.strip_suffix(ext).and_then(hex_digest) {
                 digests.insert(d.to_owned());
             }
@@ -200,7 +231,8 @@ pub fn sweep_except(
         if live.contains(&d) {
             continue;
         }
-        let files = [".head", ".head.tmp", ".index"].map(|ext| dir.join(format!("{d}{ext}")));
+        let files =
+            [".head", ".head.tmp", ".index", ".lock"].map(|ext| dir.join(format!("{d}{ext}")));
         // Its last use: the newest of its files' times (the head's is set on every open). Only regular
         // files count: a link or a directory under an index's name is not one the prover wrote.
         let last = files
@@ -234,6 +266,39 @@ mod tests {
     use super::*;
     use crate::digest_cache::{cached_at, scheme_id, sidecar_path};
     use std::io::Read;
+
+    /// One holder at a time per index, in one process too (two opens of the
+    /// lock file): a second taker waits until the first drops its lock, and
+    /// a lock of another digest is not held up.
+    #[test]
+    fn an_index_lock_has_one_holder() {
+        let d = dirs("lock");
+        let dir = d.idx.clone();
+        let (a, b) = ([1u8; 32], [2u8; 32]);
+        let held = lock(&dir, &a).unwrap();
+        let other = lock(&dir, &b).unwrap();
+        let probe = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(dir.join(format!("{}.lock", hex(&a))))
+            .unwrap();
+        assert!(
+            probe.try_lock().is_err(),
+            "a second holder while the first holds it"
+        );
+        drop(held);
+        probe
+            .try_lock()
+            .expect("free once the first holder dropped it");
+        drop(probe);
+        drop(other);
+        let again = std::thread::spawn({
+            let dir = dir.clone();
+            move || lock(&dir, &a).map(|_| ())
+        });
+        again.join().unwrap().unwrap();
+        let _ = fs::remove_dir_all(&d.root);
+    }
 
     fn aged(path: &Path, days: u64) {
         let f = fs::OpenOptions::new().write(true).open(path).unwrap();

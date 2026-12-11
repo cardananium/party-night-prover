@@ -66,7 +66,16 @@ tx = []
 # circuits come from `pnp-conformance` and `pnp-workload`, which are linked
 # only under it. `scripts/build-wasm.sh stand` and `stand-threads` build it under
 # distinct file names.
-stand = ["dep:pnp-conformance", "dep:pnp-workload"]
+#
+# It also turns on the tx crates' `seeded-for-tests` feature: seeded proving is
+# for tests only, so a module built without `stand` has no seeded path in it.
+# A seeded proof's blinding is predictable; never give one a real witness.
+stand = [
+  "dep:pnp-conformance",
+  "dep:pnp-workload",
+  "pnp-tx/seeded-for-tests",
+  "pnp-tx-v9/seeded-for-tests",
+]
 
 [dependencies]
 pnp-prover.workspace = true

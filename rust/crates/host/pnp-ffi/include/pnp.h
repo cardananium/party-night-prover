@@ -870,11 +870,13 @@ int32_t pnp_resume(uint64_t handle);
  *
  * Randomness. The root RNG of the walk is seeded from the OS CSPRNG once
  * per call, and split per proof exactly as the proof server splits it. No
- * seed crosses this ABI for bytes that the application supplies. The seeded
- * form is Rust-only and serves the conformance fixtures. In pnp_bench.h,
- * pnp_fixture_prove_tx takes a seed, but only for the fixtures embedded in
- * the library, and it takes no transaction bytes. Two calls on the same
- * bytes give two different proven transactions, and both are accepted.
+ * seed crosses this ABI for bytes that the application supplies. Seeded
+ * proving is for tests only: the seeded form is Rust-only, exists only
+ * with the `seeded-for-tests` feature of the crate, and serves the
+ * conformance fixtures. In pnp_bench.h, pnp_fixture_prove_tx takes a seed,
+ * but only for the fixtures embedded in the library, and it takes no
+ * transaction bytes. Two calls on the same bytes give two different proven
+ * transactions, and both are accepted.
  *
  * Memory and concurrency. `memory_bytes` is the memory budget of the whole
  * transaction. 0 means the memory reading of the device less the reserve,

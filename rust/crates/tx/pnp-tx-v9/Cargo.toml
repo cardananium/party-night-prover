@@ -8,6 +8,13 @@ edition.workspace = true
 license.workspace = true
 description = "Ledger 9 transaction proving: the ledger's own walk over the paged prover, with each proof dispatched to the 0.7 or the 0.8 proof line by its resolved circuit IR"
 
+[features]
+# Seeded proving is for tests only: `Prover::prove_transaction_seeded` exists
+# only with this feature, for the acceptance tests and the measurement rigs.
+# A seeded proof's blinding is predictable, which breaks zero knowledge, so
+# never give one a real witness. Off, a dependent crate cannot name it.
+seeded-for-tests = []
+
 [dependencies]
 midnight-ledger-v9 = { version = "=1.0.2", default-features = false }
 midnight-transient-crypto-v3 = { package = "midnight-transient-crypto", version = "=3.1.0" }
@@ -45,6 +52,9 @@ blake2b_simd.workspace = true
 flate2 = "1"
 
 [dev-dependencies]
+# The acceptance tests call the seeded entry point: this crate again, with the
+# feature on, so a plain `cargo test -p pnp-tx-v9` runs them.
+pnp-tx-v9 = { path = ".", features = ["seeded-for-tests"] }
 midnight-ledger-v9 = { version = "=1.0.2", features = ["proving", "test-utilities"] }
 pnp-ledger9-fixtures = { path = "../../test/pnp-ledger9-fixtures" }
 tempfile = "3"

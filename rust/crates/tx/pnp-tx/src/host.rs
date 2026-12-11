@@ -201,6 +201,21 @@ pub trait Host: Send + Sync + 'static {
     /// Remove an index that is unusable or half-installed.
     fn index_discard(&self, key: &ProverKey, digest: &[u8; 32]);
 
+    /// Hold the key index of `digest` from the first look at it to its
+    /// commit, so that two provers do not reopen, install or discard the
+    /// same index at once; released when the returned value is dropped.
+    /// Natively it is a file lock beside the index
+    /// (`pnp_keygen::index_sweep::lock`), which every native path that
+    /// writes an index takes; a host whose index store has one owner holds
+    /// nothing.
+    fn index_lock(
+        &self,
+        _key: &ProverKey,
+        _digest: &[u8; 32],
+    ) -> Result<Box<dyn std::any::Any>, TxError> {
+        Ok(Box::new(()))
+    }
+
     /// The directory where this host keeps the record of a key file's digest
     /// when the record must not go beside the file.
     ///
@@ -829,6 +844,17 @@ mod native {
                 let _ = std::fs::remove_file(&head_path);
                 let _ = std::fs::remove_file(&index_path);
             }
+        }
+
+        fn index_lock(
+            &self,
+            key: &ProverKey,
+            digest: &[u8; 32],
+        ) -> Result<Box<dyn std::any::Any>, TxError> {
+            let dir = self.index_dir(key)?;
+            let lock = pnp_keygen::index_sweep::lock(&dir, digest)
+                .map_err(|e| Self::io(&dir.display().to_string(), e))?;
+            Ok(Box::new(lock))
         }
 
         /// `pnp-key-index/` under the scratch directory: where an

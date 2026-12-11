@@ -8,6 +8,15 @@ edition.workspace = true
 license.workspace = true
 description = "The prover as a wallet sees it: a ledger 8 transaction in, a proven transaction out, through a proving provider that upstream's own transaction walk drives over paged contexts, with admission, resume and the proof server's wire format"
 
+[features]
+# Seeded proving is for tests only: the seeded entry points
+# (`Prover::prove_transaction_seeded`, `PnpProvider::seeded`,
+# `transaction::seed32_from_u64`) exist only with this feature, for the
+# conformance gate and the measurement rigs. A seeded proof's blinding is
+# predictable, which breaks zero knowledge, so never give one a real witness.
+# Off, a dependent crate cannot name them.
+seeded-for-tests = []
+
 # `=`-pinned to the ledger-8 line (ledger 8.1.3, transient-crypto 2.2.0), for
 # the reason rust/Cargo.toml gives for the 0.7 prover line: the wire format
 # and the transaction walk are that ledger's, byte for byte.
@@ -72,6 +81,9 @@ pnp-artefacts.workspace = true
 libc.workspace = true
 
 [dev-dependencies]
+# The tests below call the seeded entry points: this crate again, with the
+# feature on, so a plain `cargo test -p pnp-tx` runs them.
+pnp-tx = { path = ".", features = ["seeded-for-tests"] }
 # The transaction gate (tests/tx_goldens.rs): the fixtures, the walks, the
 # goldens and the ledger's `assert_apply` come from `pnp-conformance`.
 pnp-conformance = { workspace = true, features = ["tx"] }

@@ -124,7 +124,9 @@ int32_t pnp_fixture_release(uint64_t handle);
  * fixtures are ledger 8 transactions, so a config that names ledger 9 is
  * PNP_ERR_FORMAT; PNP_ERR_UNSUPPORTED_SIZE for any other name. The
  * production path stays pnp_prove_tx: its root is the OS CSPRNG, and no seed
- * crosses the product ABI for caller-supplied bytes. */
+ * crosses the product ABI for caller-supplied bytes. Seeded proving is for
+ * tests only: this entry is in a `bench` build, which includes the
+ * `seeded-for-tests` feature, and never in the shipped library. */
 int32_t pnp_fixture_prove_tx(const PnpTxConfig *config, const char *name, uint64_t seed,
                              uint8_t *out, size_t capacity, size_t *written);
 

@@ -3721,7 +3721,7 @@ export class Pnp {
 
   #proveTransaction({ tx, keys = {}, signal, deadlineMs = null, onProgress, onEvent, seed = null, totalBytes = null, scratchLimitBytes = null } = {}) {
     this.#tx("pnpw_prove_tx");
-    if (seed != null) this.#tx("pnpw_prove_tx_seeded", "a seed fixes the randomness of a proof and is for conformance gates; only a stand module takes one");
+    if (seed != null) this.#tx("pnpw_prove_tx_seeded", "seeded proving is for tests only: a seed fixes the randomness of a proof, and only a stand module takes one");
     if (!(tx instanceof Uint8Array) || tx.length === 0) throw new TypeError("pnp: proveTransaction: tx must be a non-empty Uint8Array");
     if (totalBytes != null && typeof this.e.pnpw_tx_host === "function") {
       if (!Number.isFinite(totalBytes) || totalBytes < 0) throw new RangeError("pnp: proveTransaction: invalid totalBytes");

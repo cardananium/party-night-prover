@@ -133,9 +133,10 @@ twelve files resolve from an empty cache and hash to their pins; a connection cu
 is refused, kept and never refetched (the request log does not move); the key index
 installs beside the fetched `dust/9/spend.prover`, `pnp_context_prepare` reopens it
 (`index_reused = 1`) and the seeded dust/spend proof through that context equals
-`goldens/deployed.txt` at seed 42. The seeded path is `pnp::context_prove_seeded`, a
-conformance fixture; every production proving entry draws from operating-system
-randomness.
+`goldens/deployed.txt` at seed 42. Seeded proving is for tests only: the seeded path is
+`pnp::context_prove_seeded`, a conformance fixture that exists only with the
+`seeded-for-tests` feature of `pnp-ffi`; every production proving entry draws from
+operating-system randomness.
 
 The browser's deployed built-in keys use `pnpw_key_install` / `pnpw_key_open` and
 attached index slots. Current ledger 9 contract contexts install and reopen their paged

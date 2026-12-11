@@ -84,9 +84,14 @@
 //! [`pnpw_prove_tx`] seeds the walk's root `StdRng` from the host's CSPRNG
 //! (`pnp_tx::seed_from` over `OpfsHost::entropy`, `crypto.getRandomValues`
 //! into linear memory, never a JavaScript copy); no seed crosses the
-//! export. `pnpw_prove_tx_seeded` (a `stand` build only) is the conformance twin — the goldens'
-//! root `StdRng::seed_from_u64(seed)` — and, like `pnpw_prove_paged`'s
-//! golden mode, never sees a real witness.
+//! export.
+//!
+//! Seeded proving is for tests only. `pnpw_prove_tx_seeded` (a `stand` build
+//! only) is the conformance twin — the goldens' root
+//! `StdRng::seed_from_u64(seed)` — and, like `pnpw_prove_paged`'s golden
+//! mode, never sees a real witness. A module built without `stand` has no
+//! seeded path at all: the export is absent and the tx crates are built
+//! without their `seeded-for-tests` feature.
 //!
 //! # The channels
 //!
@@ -1565,7 +1570,30 @@ fn supplied(keys: Vec<(String, ProvingKeyMaterial)>) -> Result<Supplied, TxError
         .map_err(|e| TxError::new(Kind::Io, format!("pnp-wasm: supplied keys: {e}")))
 }
 
-fn prove_with(input_len: u32, seed: Option<u64>, t_ms: f64) -> i32 {
+/// Where the root of a walk's randomness comes from. A shipped module draws
+/// it from the host's CSPRNG. A seed exists only in a `stand` build, because
+/// seeded proving is for tests only.
+#[derive(Clone, Copy)]
+pub(crate) enum Root {
+    /// The host's CSPRNG, the only root of a module built without `stand`.
+    Host,
+    /// `StdRng::seed_from_u64`, the conformance goldens' root.
+    #[cfg(feature = "stand")]
+    Seeded(u64),
+}
+
+impl Root {
+    /// The seed the journal's attempt record carries: 0 for a drawn root.
+    pub(crate) fn journal_seed(self) -> u64 {
+        match self {
+            Root::Host => 0,
+            #[cfg(feature = "stand")]
+            Root::Seeded(seed) => seed,
+        }
+    }
+}
+
+fn prove_with(input_len: u32, root: Root, t_ms: f64) -> i32 {
     crate::cancel::arm();
     crate::progress::arm();
     let (tx, keys) = match split_input(input_len) {
@@ -1585,7 +1613,7 @@ fn prove_with(input_len: u32, seed: Option<u64>, t_ms: f64) -> i32 {
     // before the attempt record). A transaction the walk refuses is
     // refused before the attempt record, with the same code.
     let attempted = Arc::new(std::sync::atomic::AtomicU32::new(0));
-    let (tx_len, journal_seed) = (tx.len() as u32, seed.unwrap_or(0));
+    let (tx_len, journal_seed) = (tx.len() as u32, root.journal_seed());
     let mut opts = Options::default()
         .on_progress(|p: &pnp_tx::Progress| {
             PROOFS_DONE.store(p.proofs_done, Ordering::Relaxed);
@@ -1610,9 +1638,10 @@ fn prove_with(input_len: u32, seed: Option<u64>, t_ms: f64) -> i32 {
         opts = opts.scratch_limit_bytes(limit);
     }
     pnp_accel::progress::begin();
-    let r = match seed {
-        Some(s) => prover.prove_transaction_seeded(&tx, supplied, &opts, s),
-        None => prover.prove_transaction(&tx, supplied, &opts),
+    let r = match root {
+        Root::Host => prover.prove_transaction(&tx, supplied, &opts),
+        #[cfg(feature = "stand")]
+        Root::Seeded(s) => prover.prove_transaction_seeded(&tx, supplied, &opts, s),
     };
     // `k + 1` of the attempt the walk recorded, 0 when it recorded none.
     let recorded = attempted.load(Ordering::Acquire);
@@ -1659,8 +1688,8 @@ fn prove_with(input_len: u32, seed: Option<u64>, t_ms: f64) -> i32 {
 pub extern "C" fn pnpw_prove_tx(ledger: u32, input_len: u32, t_ms: f64) -> i32 {
     begin_call();
     match ledger {
-        ledger::V8 => prove_with(input_len, None, t_ms),
-        ledger::V9 => crate::tx_v9::prove_with(input_len, None, t_ms),
+        ledger::V8 => prove_with(input_len, Root::Host, t_ms),
+        ledger::V9 => crate::tx_v9::prove_with(input_len, Root::Host, t_ms),
         other => unknown_ledger(other),
     }
 }
@@ -1668,15 +1697,16 @@ pub extern "C" fn pnpw_prove_tx(ledger: u32, input_len: u32, t_ms: f64) -> i32 {
 /// [`pnpw_prove_tx`] with the goldens' root, `StdRng::seed_from_u64(seed)`
 /// (`seed` as an f64 that holds a u64 exactly). The conformance fixture's
 /// path — `gate.mjs --tx` — never a real witness, and so only a `stand`
-/// module has it: a seed is test data, and a module a wallet loads has no
-/// export that fixes the randomness of a proof.
+/// module has it. Seeded proving is for tests only: a seed is test data, and
+/// a module a wallet loads has no export, and no code behind one, that fixes
+/// the randomness of a proof.
 #[cfg(feature = "stand")]
 #[no_mangle]
 pub extern "C" fn pnpw_prove_tx_seeded(ledger: u32, input_len: u32, seed: f64, t_ms: f64) -> i32 {
     begin_call();
     match ledger {
-        ledger::V8 => prove_with(input_len, Some(seed as u64), t_ms),
-        ledger::V9 => crate::tx_v9::prove_with(input_len, Some(seed as u64), t_ms),
+        ledger::V8 => prove_with(input_len, Root::Seeded(seed as u64), t_ms),
+        ledger::V9 => crate::tx_v9::prove_with(input_len, Root::Seeded(seed as u64), t_ms),
         other => unknown_ledger(other),
     }
 }

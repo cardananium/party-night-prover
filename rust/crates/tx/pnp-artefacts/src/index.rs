@@ -523,6 +523,12 @@ pub fn install(
         })?;
     }
     let (index_path, head_path) = index_paths(&dir, &digest);
+    // From the first look at the files to the head's commit, no other
+    // prover reopens, installs or discards this index.
+    let index_lock = pnp_keygen::index_sweep::lock(&dir, &digest).map_err(|e| Error::Io {
+        path: dir.display().to_string(),
+        source: e,
+    })?;
     let reopened = match reopen(prover_path, ir, &index_path, &head_path, &digest) {
         Ok(r) => r,
         Err(_) => {
@@ -543,6 +549,7 @@ pub fn install(
             }
         },
     };
+    drop(index_lock);
     let bytes = store.reserved();
     let columns = head.columns().len();
     let k = head.k;

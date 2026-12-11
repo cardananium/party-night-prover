@@ -135,6 +135,13 @@ let proved = prover.prove_transaction(&unproven, Supplied::new(), &opts)?;
 std::fs::write("transaction.proven", &proved.bytes)?;
 ```
 
+### Randomness
+
+Seeded proving is for tests only. `prove_transaction` draws its randomness from the
+operating system. The crates also have a seeded entry point, `prove_transaction_seeded`,
+but only behind the `seeded-for-tests` feature, which a normal dependency does not turn
+on. A seeded proof's blinding is predictable, so never give one a real witness.
+
 ## Memory, threads and scratch
 
 The memory budget is the setting that matters most on a constrained device. A proof stays

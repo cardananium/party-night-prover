@@ -1,10 +1,34 @@
-# Pull-request and main-branch checks.
+# Pull-request and main-branch checks: the fast set.
+#
+# This workflow runs on a pull request and on a push to main, and not for a
+# change that touches only documentation (docs/, website/, Markdown files,
+# bench/results/). It holds what has to be green before a change merges and
+# finishes in the time of its longest job (the tests, the byte gate and the
+# WebAssembly gate):
+#
+#   lint          format, clippy for each Linux feature set, cargo deny, the
+#                 licence list, shellcheck, the script tests
+#   spirv-fresh   the checked-in Vulkan shaders are the ones the sources make
+#   fixtures      the Midnight-derived test fixtures, made once and cached
+#   wasm-gate     the browser module reproduces the native proof bytes
+#   packages      the JavaScript packages: types, tests, the C++ of the React
+#                 Native module, the -src package's pack
+#   test          the Rust tests, four shards
+#   byte-gate     the byte gate on aarch64 Linux (the x86_64 side is the tests)
+#
+# What takes longer or needs another operating system runs every night in
+# nightly.yml, and only when main has moved: clippy and the byte gate on macOS,
+# the Android and iOS builds and the Swift package, the release profile, the
+# threads modules, the emulator and simulator proofs. conformance.yml runs an
+# hour after it, and on a tag v*. docs/building.md ("Continuous integration")
+# has the whole table.
 #
 # DRAFT. This workflow cannot pass yet. Before it can:
 #
 #   * Every `uses:` below names a version tag, which can move. Pin each one to
 #     the full commit SHA of that release and keep the tag in a trailing
-#     comment (`uses: <action>@<sha> # v4`). The actions to pin:
+#     comment (`uses: <action>@<sha> # v4`). The actions to pin, for every
+#     workflow of this directory (the others point here for the list):
 #         actions/checkout@v4
 #         actions/cache@v4
 #         actions/setup-node@v4
@@ -21,7 +45,7 @@
 #     configuration in rustfmt.toml.
 #   * Whether the older .github/workflows/conformance.yml stays beside this file
 #     or is retired once this one is green is a maintainer decision; the two
-#     overlap.
+#     overlap. It no longer runs on a push: it runs nightly and on a tag.
 #
 # Conventions of every job: read-only token, a timeout, `--locked` on every
 # cargo call this file makes (the repository's own scripts call cargo without
@@ -46,30 +70,73 @@
 # Not run here, by design: tests that need a physical GPU or a phone, anything
 # that measures time, and proofs at large k. A check that cannot run in CI
 # should say so in its output rather than pass silently. The slower and wider
-# checks (the real release profile, the threads modules, the Android emulator,
-# the React Native example's build, the iOS simulator) run on a schedule in
-# nightly.yml, and a tag v<version> runs release.yml.
+# checks (the real release profile, the threads modules, the macOS and the
+# Android and iOS jobs, the Android emulator, the React Native example's
+# build, the iOS simulator) run on a schedule in nightly.yml, and a tag
+# v<version> runs conformance.yml and release.yml.
 
 name: ci
 
+# A change that touches only documentation does not run this workflow: docs/,
+# website/, bench/results/ and the Markdown files. A pattern after a `!` pattern
+# puts a path back, and four things under those paths are read by a job here,
+# so they are put back:
+#
+#   website/snippets/**      rust.rs is an example of pnp-doc-snippets, which
+#                            clippy and the tests build with the workspace
+#   website/scripts/*.sh     lint runs shellcheck on every tracked shell script
+#   THIRD_PARTY.md           lint compares it with Cargo.lock
+#   .github/workflows/**     a change to a workflow runs this workflow (and
+#   .github/actions/**       one to the action the jobs share)
+#
+# Nothing else here reads those paths: the guides' own checks (the pages against
+# their snippets, the TypeScript snippets, the C ABI page, the links) are
+# docs.yml's, which has its own path filter.
 on:
   pull_request:
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!website/**"
+      - "!*.md"
+      - "!**/*.md"
+      - "!bench/results/**"
+      - "website/snippets/**"
+      - "website/scripts/*.sh"
+      - "THIRD_PARTY.md"
+      - ".github/workflows/**"
+      - ".github/actions/**"
   push:
     branches: [main]
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!website/**"
+      - "!*.md"
+      - "!**/*.md"
+      - "!bench/results/**"
+      - "website/snippets/**"
+      - "website/scripts/*.sh"
+      - "THIRD_PARTY.md"
+      - ".github/workflows/**"
+      - ".github/actions/**"
 
 permissions:
   contents: read
 
+# A newer push to a branch, or to a pull request, replaces the run before it.
+# The group is the workflow and the ref (a pull request has its own ref).
+# Nothing here cancels a run of a tag: this workflow has none, and the
+# expression keeps it so if a tag trigger is added.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')) }}
 
 env:
   # The toolchain every job installs. Keep it equal to the channel in
   # rust-toolchain.toml when that file exists.
   RUST_TOOLCHAIN: "1.99.1"
   NODE_VERSION: "24"
-  ANDROID_NDK_VERSION: r27c
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
   CARGO_PROFILE_RELEASE_DEBUG: "0"
@@ -103,7 +170,7 @@ jobs:
       # `--all-features` does not work for this workspace (a feature may need a
       # vendor SDK or a platform the runner does not have), so clippy runs once
       # per feature set that is supported on Linux. Metal and iOS code is linted
-      # by the lint-macos job.
+      # by nightly.yml's lint-macos job.
       - name: clippy, default features
         working-directory: rust
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -178,29 +245,6 @@ jobs:
 
       - name: Script tests
         run: python3 -m unittest discover -s ci/tests -v
-
-  lint-macos:
-    runs-on: macos-26
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install the Rust toolchain
-        run: |
-          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update \
-            --component clippy --target aarch64-apple-ios --target aarch64-apple-ios-sim
-          rustup default "$RUST_TOOLCHAIN"
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: rust
-          shared-key: lint-macos
-
-      - name: clippy, the Metal backend and its fault-injection feature
-        working-directory: rust
-        run: |
-          cargo clippy -p pnp-metal --all-targets --locked -- -D warnings
-          cargo clippy -p pnp-metal --features fault-injection --all-targets --locked -- -D warnings
 
   # ---------------------------------------------------------------------------
   # The Midnight-derived test fixtures. The repository keeps only their pins;
@@ -445,18 +489,16 @@ jobs:
           cargo test --release --locked -p pnp-wasm --features stand
 
   # ---------------------------------------------------------------------------
-  # The byte gate on both architectures. blst takes different assembly paths on
+  # The byte gate on aarch64 Linux. blst takes different assembly paths on
   # x86_64 and aarch64, and the same committed goldens must hold on both; the
-  # Linux x86_64 side is covered by the sharded tests above.
+  # Linux x86_64 side is covered by the sharded tests above. The gate on Apple's
+  # aarch64 (macos-26) is nightly.yml's byte-gate-macos.
   # ---------------------------------------------------------------------------
   byte-gate:
+    name: byte-gate (ubuntu-24.04-arm)
     needs: fixtures
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 300
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04-arm, macos-26]
     env:
       CARGO_PROFILE_RELEASE_LTO: "false"
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
@@ -471,7 +513,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
-          shared-key: byte-gate-${{ matrix.os }}
+          shared-key: byte-gate-ubuntu-24.04-arm
 
       - uses: actions/cache@v4
         with:
@@ -490,278 +532,6 @@ jobs:
 
       - name: Cargo.lock unchanged
         run: git diff --exit-code -- rust/Cargo.lock
-
-  # ---------------------------------------------------------------------------
-  # The phone targets still build. The Android job also checks that the shared
-  # objects load on devices with 16 KiB pages (every LOAD segment aligned to a
-  # multiple of 16 KiB), and builds the Android library (AAR) the release
-  # publishes from the same shared objects: the Kotlin API and its JNI layer
-  # beside them, with the API's unit tests on the JVM.
-  # ---------------------------------------------------------------------------
-  cross-check-android:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install the Rust toolchain
-        run: |
-          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update \
-            --target aarch64-linux-android --target x86_64-linux-android
-          rustup default "$RUST_TOOLCHAIN"
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: rust
-          shared-key: cross-android
-
-      - uses: nttld/setup-ndk@v1
-        id: ndk
-        with:
-          ndk-version: ${{ env.ANDROID_NDK_VERSION }}
-
-      # Two Android ABIs of the release profile fill the runner's disk (the
-      # first run on GitHub stopped with "No space left on device"): remove
-      # preinstalled toolchains this job does not use. The NDK is set up above
-      # in its own directory and stays.
-      - name: Free disk space
-        run: |
-          df -h /
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost \
-            /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell
-          df -h /
-
-      - name: Cross-build the host crates and the shared objects
-        env:
-          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
-        run: |
-          ci/cross-build.sh android
-          ci/cross-build.sh android-ffi
-
-      - name: Shared objects are aligned for 16 KiB pages
-        env:
-          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
-        run: |
-          readelf="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
-          status=0
-          for target in aarch64-linux-android x86_64-linux-android; do
-            so="rust/target/$target/release/libpnp.so"
-            [ -f "$so" ] || { echo "missing: $so"; status=1; continue; }
-            while read -r align; do
-              if (( align % 16384 != 0 )); then
-                echo "$so: LOAD segment alignment $align is not a multiple of 16 KiB"
-                status=1
-              fi
-            done < <("$readelf" -lW "$so" | awk '$1 == "LOAD" { print $NF }')
-          done
-          exit "$status"
-
-      # Every gradle-wrapper.jar in the tree (bindings/android and the React
-      # Native example) is one Gradle published.
-      - uses: gradle/actions/wrapper-validation@v4
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-          cache: gradle
-          cache-dependency-path: |
-            bindings/android/**/*.gradle.kts
-            bindings/android/gradle/wrapper/gradle-wrapper.properties
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-
-      # Gradle runs scripts/build-android.sh: its cargo build is the one above
-      # (nothing left to compile), then it strips the libraries and refuses
-      # one with a missing export, a 4 KiB segment, another soname or a symbol
-      # table left in it.
-      - name: Build the Android library (AAR)
-        env:
-          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
-        run: bindings/android/gradlew -p bindings/android --no-daemon --console=plain assembleRelease
-
-      - name: The AAR carries both ABIs, stripped and aligned, the header and the prefab package
-        env:
-          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
-        run: |
-          version="$(scripts/ci/release-version.sh)"
-          scripts/ci/check-aar.sh "bindings/android/prover-android/build/outputs/pnp/release/prover-android-$version.aar"
-
-      # The Kotlin API's pure parts on the JVM (key blobs, exceptions, call queue, the pause in
-      # the background, the accelerator's policy), with the guide's examples compiled. The
-      # instrumented tests, which prove transactions, run on the nightly's emulator.
-      - name: The Kotlin API's unit tests
-        env:
-          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
-        run: bindings/android/gradlew -p bindings/android --no-daemon --console=plain :prover-android:testDebugUnitTest
-
-      # An app that links the AAR through prefab (CMake's find_package) builds,
-      # and its APK packages libpnp.so once per ABI.
-      - name: The prefab package links
-        env:
-          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
-        run: |
-          bindings/android/gradlew -p bindings/android --no-daemon --console=plain \
-            -Ppnp.prefabCheck=true :prefab-check:assembleDebug
-          apk=bindings/android/prefab-check/build/outputs/apk/debug/prefab-check-debug.apk
-          entries="$(unzip -Z1 "$apk")"
-          for abi in arm64-v8a x86_64; do
-            for lib in libpnp.so libprefabcheck.so; do
-              [ "$(grep -cx "lib/$abi/$lib" <<< "$entries")" = 1 ] || { echo "lib/$abi/$lib is not in the APK once"; exit 1; }
-            done
-          done
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: prover-android
-          path: bindings/android/prover-android/build/outputs/pnp/release/
-          if-no-files-found: error
-
-      - name: Cargo.lock unchanged
-        run: git diff --exit-code -- rust/Cargo.lock
-
-  cross-check-ios:
-    runs-on: macos-26
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install the Rust toolchain
-        run: |
-          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update \
-            --target aarch64-apple-ios --target aarch64-apple-ios-sim
-          rustup default "$RUST_TOOLCHAIN"
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: rust
-          shared-key: cross-ios
-
-      - name: Cross-build the host crates for the simulator and the device
-        run: ci/cross-build.sh ios
-
-      - name: Cargo.lock unchanged
-        run: git diff --exit-code -- rust/Cargo.lock
-
-  # ---------------------------------------------------------------------------
-  # The Swift package (Package.swift at the root, bindings/swift) in an iOS
-  # simulator: the xcframework built from this commit (the measurement build,
-  # whose embedded fixtures the tests prove at the goldens' seed), the package
-  # built and tested through xcodebuild, every skip a failure (--strict) but
-  # one: FetchTests reaches srs.midnight.network and the S3 bucket over HTTPS
-  # (about 0.8 MB), and an outage of both hosts is a skip with its reason. A
-  # physical iPhone is not here: signing and the device are outside CI.
-  # ---------------------------------------------------------------------------
-  swift-package:
-    # GitHub's xcode-27 image (macOS 27) carries /Applications/Xcode_27.2.app,
-    # build 27B52, the one SOURCES.sha256 records; its default Xcode is 27.1,
-    # so the job selects XCODE_VERSION.
-    runs-on: xcode-27
-    needs: fixtures
-    timeout-minutes: 150
-    env:
-      # The one Xcode of the iOS jobs (here, release.yml's ios, nightly.yml's
-      # ios-packages): the Xcode that built the Metal libraries the package
-      # carries (bindings/swift/Sources/PartyNightProver/MetalProfiles/
-      # SOURCES.sha256 names it; the job below rebuilds them with it and compares
-      # the bytes), and the one a release's checksum is computed with. Change it
-      # in all three together with a rebuild of the libraries
-      # (scripts/build-xcframework.sh --metallibs).
-      XCODE_VERSION: "27.2"
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Select Xcode
-        run: |
-          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
-          xcodebuild -version
-          xcrun simctl list devices available | grep -E 'iPhone' | head -5
-
-      # The Metal compiler is a component Xcode downloads apart from Xcode.app;
-      # the bundled Metal libraries were built with the one SOURCES.sha256 names.
-      - name: The Metal Toolchain
-        run: |
-          xcodebuild -downloadComponent MetalToolchain
-          xcodebuild -showComponent MetalToolchain
-          xcrun -sdk iphoneos metal --version
-
-      # llvm-tools: the toolchain's llvm-strip, which the build strips every
-      # slice with (Apple's strip corrupts some of the archive's assembly objects).
-      - name: Install the Rust toolchain
-        run: |
-          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update \
-            --target aarch64-apple-ios --target aarch64-apple-ios-sim --component llvm-tools
-          rustup default "$RUST_TOOLCHAIN"
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: rust -> target/xcframework-bench
-          shared-key: swift-package
-
-      # The tests fetch both networks' deployed sets into the simulator from this
-      # cache (scripts/test-swift-package.sh reads ~/.cache/midnight/zk-params
-      # when it exists): about 60 MB, fetched once per change of the manifests.
-      - uses: actions/cache@v4
-        id: artefacts
-        with:
-          path: ~/.cache/midnight/zk-params
-          key: zk-params-swift-${{ hashFiles('rust/crates/tx/pnp-artefacts/manifests/*.json') }}
-
-      - name: Fetch both networks' artefacts
-        if: steps.artefacts.outputs.cache-hit != 'true'
-        run: |
-          for network in ledger-9 testnet-02; do
-            cargo run --release --locked --manifest-path rust/Cargo.toml -p pnp-artefacts --example fetch -- \
-              --network "$network" --keys --k 13,14,15
-          done
-
-      # --check: the fingerprints and the bytes SOURCES.sha256 records;
-      # --verify: rebuilt here with the recorded compiler, byte for byte.
-      - name: The bundled Metal libraries match the shader sources and rebuild to the same bytes
-        run: |
-          python3 rust/crates/gpu/pnp-metal/tools/build_metallibs.py \
-            --check bindings/swift/Sources/PartyNightProver/MetalProfiles
-          python3 rust/crates/gpu/pnp-metal/tools/build_metallibs.py \
-            --verify bindings/swift/Sources/PartyNightProver/MetalProfiles
-
-      # The measurement build embeds the deployed preimages and the ledger 8
-      # transactions from the fixture cache; the tests prove the two shielded
-      # transfers scripts/test-swift-package.sh copies from it.
-      - uses: ./.github/actions/fixtures
-        with:
-          sets: conformance/tx conformance/deployed ledger9
-
-      - name: The React Native podspec's download of the xcframework, and its source build's checks
-        run: |
-          ruby packages/scripts/ios-prebuilt.test.rb
-          ruby packages/scripts/ios-source.test.rb
-
-      - name: Build the xcframework (measurement build)
-        run: scripts/build-xcframework.sh --bench --out "$RUNNER_TEMP/ios-bench"
-
-      - name: Package tests in the simulator
-        run: |
-          scripts/test-swift-package.sh --strict \
-            --prebuilt "$RUNNER_TEMP/ios-bench" --output "$RUNNER_TEMP/swift-tests"
-
-      - name: Cargo.lock unchanged
-        run: git diff --exit-code -- rust/Cargo.lock
-
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: swift-package-tests
-          path: |
-            ${{ runner.temp }}/swift-tests/tests.xcresult
-            ${{ runner.temp }}/swift-tests/xcodebuild.log
-          retention-days: 7
-          if-no-files-found: ignore
 
   # ---------------------------------------------------------------------------
   # The prebuilt Vulkan shader blobs match their sources. With the prebuilt tier

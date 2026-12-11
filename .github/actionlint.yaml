@@ -2,8 +2,8 @@
 self-hosted-runner:
   # Runner labels actionlint does not know yet. xcode-27 and xcode-27-xlarge are
   # GitHub's hosted image with Xcode 27 (macOS 27), newer than actionlint's own
-  # list; the iOS jobs (ci.yml swift-package, release.yml ios, nightly.yml
-  # ios-packages) run on it for Xcode_27.2.app.
+  # list; the iOS jobs (release.yml ios, nightly.yml swift-package, ios-packages
+  # and react-native-src-ios) run on it for Xcode_27.2.app.
   labels:
     - xcode-27
     - xcode-27-xlarge

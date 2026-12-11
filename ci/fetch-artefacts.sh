@@ -29,7 +29,8 @@
 #   bls_midnight_2p13  1.6 MB     zswap/9/{spend,output,sign}.{prover,verifier,bzkir}
 #   bls_midnight_2p14  3.1 MB     dust/9/spend.{prover,verifier,bzkir}
 #   bls_midnight_2p15  6.3 MB     (~22 MB of keys)
-#   bls_midnight_2p16 12.6 MB     pnp-keygen's paged key generation at k = 13 to 16
+#   bls_midnight_2p16 12.6 MB     pnp-keygen's paged key generation at k = 13 to 17
+#   bls_midnight_2p17 25.2 MB
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -46,6 +47,7 @@ else dir="$HOME/.cache/midnight/zk-params"; fi
 mkdir -p "$dir/zswap/9" "$dir/dust/9"
 
 files=(bls_midnight_2p12 bls_midnight_2p13 bls_midnight_2p14 bls_midnight_2p15 bls_midnight_2p16
+       bls_midnight_2p17
        zswap/9/spend.prover zswap/9/spend.verifier zswap/9/spend.bzkir
        zswap/9/output.prover zswap/9/output.verifier zswap/9/output.bzkir
        zswap/9/sign.prover zswap/9/sign.verifier zswap/9/sign.bzkir
@@ -73,7 +75,7 @@ done
 
 # The SRS file format is 4 + 2*2^k*96 + 384 bytes;
 # a truncated download would fail the gates with a confusing error.
-for k in 12 13 14 15 16; do
+for k in 12 13 14 15 16 17; do
   f="$dir/bls_midnight_2p$k"
   [[ -s "$f" ]] || continue
   want=$((4 + 2 * (1 << k) * 96 + 384))

@@ -37,8 +37,9 @@
 //!
 //! [`PnpProvider::new`] takes the root `StdRng` as it is given.
 //! `transaction.rs` seeds it from the OS CSPRNG once per transaction. The
-//! seeded constructor is `#[doc(hidden)]`. It belongs to the conformance gate
-//! and must not be given a real witness.
+//! seeded constructor exists only with the `seeded-for-tests` feature.
+//! Seeded proving is for tests only: a real witness must never go through
+//! it.
 
 use std::{
     collections::HashMap,
@@ -369,7 +370,10 @@ impl PnpProvider {
     }
 
     /// The conformance gate's root: `StdRng::seed_from_u64(seed)`, the root
-    /// `goldens/tx.txt` was recorded from. Never for a real witness.
+    /// `goldens/tx.txt` was recorded from. Seeded proving is for tests only:
+    /// this exists only with the `seeded-for-tests` feature, and a real
+    /// witness never goes through it.
+    #[cfg(feature = "seeded-for-tests")]
     #[doc(hidden)]
     pub fn seeded(session: Arc<Session>, seed: u64) -> PnpProvider {
         PnpProvider::new(session, StdRng::seed_from_u64(seed))

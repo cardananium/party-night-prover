@@ -20,12 +20,16 @@
 //! `pnp_prove_tx` seeds the root `StdRng` of the walk from the OS CSPRNG
 //! once per call (`pnp_tx::Prover::prove_transaction`). The children are
 //! `StdRng::from_rng` per split, as in the proof server. No seed crosses the
-//! C ABI for bytes that the application supplies. The seeded path is
-//! [`prove_tx_seeded`], which is Rust-only and serves the conformance
-//! fixtures. A `bench` build also has `pnp_fixture_prove_tx`, which takes a
-//! seed but no bytes. It proves one of the fixtures that the library embeds
-//! (`TX_FIXTURES`), so that a device can check the transaction goldens
-//! through the shipped binary.
+//! C ABI for bytes that the application supplies.
+//!
+//! Seeded proving is for tests only. The seeded path, `prove_tx_seeded`, is
+//! Rust-only, serves the conformance fixtures, and exists only with the
+//! `seeded-for-tests` feature. A `bench` build, which includes that feature,
+//! also has `pnp_fixture_prove_tx`, which takes a seed but no bytes. It
+//! proves one of the fixtures that the library embeds (`TX_FIXTURES`), so
+//! that a device can check the transaction goldens through the shipped
+//! binary. A seeded proof's blinding is predictable, so a real witness never
+//! goes through either.
 //!
 //! # Control and progress
 //!
@@ -75,7 +79,7 @@ use std::{
 /// Whether the provider behind these entry points is still the interim one
 /// (`pnp_tx_host::INTERIM`). It is `false`: natively the walk runs over
 /// `pnp_tx::Prover`, so the transaction goldens hold through
-/// [`prove_tx_seeded`] (`tests/tx.rs`).
+/// `prove_tx_seeded` (`tests/tx.rs`).
 pub const INTERIM: bool = false;
 
 /// `PnpTxConfig.abi_version`: the first layout, 48 bytes ending at `flags`.
@@ -786,9 +790,9 @@ pub unsafe extern "C" fn pnp_prove_tx_files(
         Err(c) => return c,
     };
     let proven = if opts.ledger == PNP_LEDGER_V9 {
-        crate::tx_v9::prove(tx, keys, &files, &opts, deadline_ms, None)
+        crate::tx_v9::prove(tx, keys, &files, &opts, deadline_ms, Root::Os)
     } else {
-        prove_job(tx, keys, &files, &opts, deadline_ms, None)
+        prove_job(tx, keys, &files, &opts, deadline_ms, Root::Os)
     };
     match proven {
         Ok(bytes) => {
@@ -804,20 +808,32 @@ pub unsafe extern "C" fn pnp_prove_tx_files(
     }
 }
 
+/// Where the root of a walk's randomness comes from. Production draws it
+/// from the OS CSPRNG. A seed exists only with the `seeded-for-tests`
+/// feature, because seeded proving is for tests only: a seeded proof's
+/// blinding is predictable.
+#[derive(Clone, Copy)]
+pub(crate) enum Root {
+    /// The OS CSPRNG, the only root of a build without the feature.
+    Os,
+    /// `StdRng::seed_from_u64`, the conformance goldens' root.
+    #[cfg(feature = "seeded-for-tests")]
+    Seeded(u64),
+}
+
 /// Runs the proof of a transaction as a job of the runtime.
 ///
 /// The deadline is armed on the watchdog of the runtime, which records the
 /// cause so that the unwind is `PNP_ERR_DEADLINE`. The cancel token of the
 /// job is passed to the prover. The progress counters and the snapshot
-/// cover the whole walk. `root_seed` is `None` in production (the OS
-/// CSPRNG). A seed comes only from [`prove_tx_seeded`].
+/// cover the whole walk. `root` is [`Root::Os`] in production.
 fn prove_job(
     tx: &[u8],
     keys: &[u8],
     files: &[ReadKeyFiles],
     opts: &TxOptions,
     deadline_ms: u64,
-    root_seed: Option<u64>,
+    root: Root,
 ) -> Result<Vec<u8>, i32> {
     let supplied = supplied(keys, files, opts.scratch_dir.is_none())?;
     runtime::job(0, |r| {
@@ -842,9 +858,10 @@ fn prove_job(
         if let Some(token) = runtime::active_token() {
             options = options.cancel(token);
         }
-        let mut out = match root_seed {
-            None => prover.prove_transaction(tx, supplied, &options),
-            Some(seed) => prover.prove_transaction_seeded(tx, supplied, &options, seed),
+        let mut out = match root {
+            Root::Os => prover.prove_transaction(tx, supplied, &options),
+            #[cfg(feature = "seeded-for-tests")]
+            Root::Seeded(seed) => prover.prove_transaction_seeded(tx, supplied, &options, seed),
         };
         // An attempt an auto-selected accelerator could not carry is made
         // once more on the CPU, under the same watchdog and token. Over its
@@ -863,9 +880,12 @@ fn prove_job(
             options.gpu_reserve = None;
             out = match self::supplied(keys, files, opts.scratch_dir.is_none()) {
                 Err(c) => Err(TxError::new(Kind::Format, format!("keys: code {c}"))),
-                Ok(supplied) => match root_seed {
-                    None => prover.prove_transaction(tx, supplied, &options),
-                    Some(seed) => prover.prove_transaction_seeded(tx, supplied, &options, seed),
+                Ok(supplied) => match root {
+                    Root::Os => prover.prove_transaction(tx, supplied, &options),
+                    #[cfg(feature = "seeded-for-tests")]
+                    Root::Seeded(seed) => {
+                        prover.prove_transaction_seeded(tx, supplied, &options, seed)
+                    }
                 },
             };
             if let Some(was) = suspended {
@@ -901,8 +921,11 @@ pub unsafe extern "C" fn pnp_tx_last_error(out: *mut u8, cap: usize) -> usize {
 /// The seeded conformance path: the same walk with the root
 /// `StdRng::seed_from_u64(seed)` — the goldens' root (`pnp-conformance`'s
 /// `tx.rs`) — so the proven bytes can be held against `goldens/tx.txt`.
-/// Rust-only: not `extern "C"`, not in `pnp.h`, never for real private
-/// inputs.
+/// Seeded proving is for tests only: this exists only with the
+/// `seeded-for-tests` feature, and is Rust-only (not `extern "C"`, not in
+/// `pnp.h`). A seeded proof's blinding is predictable, so never give it
+/// real private inputs.
+#[cfg(feature = "seeded-for-tests")]
 #[doc(hidden)]
 pub fn prove_tx_seeded(
     tx: &[u8],
@@ -914,14 +937,17 @@ pub fn prove_tx_seeded(
         return Err(PNP_ERR_FORMAT);
     }
     let keys = encode_keys(keys);
-    prove_job(tx, &keys, &[], opts, 0, Some(seed))
+    prove_job(tx, &keys, &[], opts, 0, Root::Seeded(seed))
 }
 
 /// The seeded twin of [`pnp_prove_tx_files`], either ledger epoch: the
 /// framed keys blob (`keys`, possibly empty) and the keys given as files,
 /// the walk's root `StdRng::seed_from_u64(seed)`. What a test holds the
-/// file form's proven bytes against the blob form's with. Rust-only: not
-/// `extern "C"`, not in `pnp.h`, never for real private inputs.
+/// file form's proven bytes against the blob form's with. Seeded proving is
+/// for tests only: this exists only with the `seeded-for-tests` feature,
+/// and is Rust-only (not `extern "C"`, not in `pnp.h`), never for real
+/// private inputs.
+#[cfg(feature = "seeded-for-tests")]
 #[doc(hidden)]
 pub fn prove_tx_seeded_files(
     tx: &[u8],
@@ -932,9 +958,9 @@ pub fn prove_tx_seeded_files(
 ) -> Result<Vec<u8>, i32> {
     let files = crate::tx_files::read_coded(files)?;
     if opts.ledger == PNP_LEDGER_V9 {
-        crate::tx_v9::prove(tx, keys, &files, opts, 0, Some(seed))
+        crate::tx_v9::prove(tx, keys, &files, opts, 0, Root::Seeded(seed))
     } else {
-        prove_job(tx, keys, &files, opts, 0, Some(seed))
+        prove_job(tx, keys, &files, opts, 0, Root::Seeded(seed))
     }
 }
 
@@ -1164,7 +1190,9 @@ pub const TX_FIXTURES: [&str; 5] = pnp_workload::deployed::TX_FIXTURES;
 /// The rule of the fixture entries applies: a fixture only, never bytes
 /// that the application supplies. No witness, no transaction and nothing
 /// private crosses here. `seed` seeds the root `StdRng` of the walk exactly
-/// as `prove_tx_seeded` of the conformance gate does.
+/// as `prove_tx_seeded` of the conformance gate does. Seeded proving is for
+/// tests only; this entry exists only in a `bench` build, which includes the
+/// `seeded-for-tests` feature.
 ///
 /// `config`, `out`, `capacity`, `written` and the codes are those of
 /// `pnp_prove_tx`. A name that is not one of the fixtures is
@@ -1214,7 +1242,7 @@ pub unsafe extern "C" fn pnp_fixture_prove_tx(
     let Some(bytes) = pnp_workload::deployed::tx_fixture(name) else {
         return crate::PNP_ERR_ARTEFACTS;
     };
-    match prove_job(bytes, &[], &[], &opts, deadline_ms, Some(seed)) {
+    match prove_job(bytes, &[], &[], &opts, deadline_ms, Root::Seeded(seed)) {
         Ok(proven) => {
             if proven.len() > capacity {
                 *written = proven.len();

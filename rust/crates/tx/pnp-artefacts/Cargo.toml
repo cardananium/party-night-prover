@@ -70,8 +70,10 @@ libc = "0.2"
 # `pnp_context_prepare` reopens (`index_reused = 1`), and the deployed
 # dust/spend proof through that context is its golden. The rlib of the FFI,
 # lib name `pnp`; a dev-dependency only, so the FFI stays free to depend on
-# this crate.
-pnp-ffi = { path = "../../host/pnp-ffi" }
+# this crate. With the `seeded-for-tests` feature: the deployed proof goes
+# through `context_prove_seeded` at its golden's seed (seeded proving is for
+# tests only).
+pnp-ffi = { path = "../../host/pnp-ffi", features = ["seeded-for-tests"] }
 pnp-workload = { workspace = true, features = ["deployed"] }
 pollster = "0.4"
 tempfile = "3"

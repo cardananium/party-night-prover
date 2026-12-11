@@ -538,6 +538,9 @@ impl Context {
         // reopened when an earlier prepare (this crate's, the FFI's,
         // `pnp-artefacts`', the loader's) left a usable one, installed
         // otherwise — an unusable one is discarded first.
+        let index_lock = host
+            .index_lock(&m.prover_key, &digest)
+            .map_err(|e| TxError::new(e.kind, format!("{loc}: {}", e.what)))?;
         let reopened = match reopen_index(&**host, &m.prover_key, &ir, &digest) {
             Ok(r) => r,
             Err(_) => {
@@ -568,6 +571,7 @@ impl Context {
                 }
             }
         };
+        drop(index_lock);
         pnp_accel_core::execution::checkpoint();
         let k = head.k;
         let srs_blob = keys

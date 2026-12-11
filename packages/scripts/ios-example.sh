@@ -29,7 +29,7 @@
 #      the table; exit 0 / 1
 #
 # Environment:
-#   PNP_IOS_SIM="iPhone 17 Pro"     the simulator by name (the newest runtime of
+#   PNP_IOS_SIM="iPhone 17 Pro"     the simulator by name (default: that one, else the newest iPhone; the newest runtime of
 #                                   that name; a booted one is reused)
 #   PNP_IOS_SIM_UDID=<udid>         … or by UDID (when another session has a
 #                                   device of the same name booted)
@@ -137,14 +137,20 @@ else
     if [ -n "${PNP_IOS_SIM_UDID:-}" ]; then
         UDID="$PNP_IOS_SIM_UDID"
     else
+        # Without PNP_IOS_SIM: iPhone 17 Pro when the machine has it, else the
+        # newest iPhone it has (a CI image carries its own set of simulators).
         NAME="${PNP_IOS_SIM:-iPhone 17 Pro}"
+        ANY_IPHONE=$([ -z "${PNP_IOS_SIM:-}" ] && echo 1 || echo 0)
         UDID="$(xcrun simctl list devices available -j | node -e '
             let s = ""; process.stdin.on("data", (d) => s += d).on("end", () => {
-              const want = process.argv[1]; const rows = [];
-              for (const [rt, devs] of Object.entries(JSON.parse(s).devices)) for (const d of devs) if (d.name === want && d.isAvailable !== false) rows.push({ rt, ...d });
-              rows.sort((a, b) => (b.state === "Booted") - (a.state === "Booted") || b.rt.localeCompare(a.rt, undefined, { numeric: true }));
+              const [want, anyIphone] = [process.argv[1], process.argv[2] === "1"];
+              const all = [];
+              for (const [rt, devs] of Object.entries(JSON.parse(s).devices)) for (const d of devs) if (d.isAvailable !== false) all.push({ rt, ...d });
+              const order = (a, b) => (b.state === "Booted") - (a.state === "Booted") || b.rt.localeCompare(a.rt, undefined, { numeric: true }) || b.name.localeCompare(a.name, undefined, { numeric: true });
+              let rows = all.filter((d) => d.name === want).sort(order);
+              if (!rows.length && anyIphone) rows = all.filter((d) => d.name.startsWith("iPhone")).sort(order);
               if (rows[0]) process.stdout.write(rows[0].udid);
-            });' "$NAME")"
+            });' "$NAME" "$ANY_IPHONE")"
         [ -n "$UDID" ] || die "no available simulator named '$NAME' (xcrun simctl list devices available; PNP_IOS_SIM or PNP_IOS_SIM_UDID)"
     fi
     DEST="id=$UDID"

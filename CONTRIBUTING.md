@@ -31,7 +31,7 @@ there.
 ## The gates a change must pass
 
 A pull request is ready for review when all of the following pass locally. CI
-runs the same commands.
+runs the same commands, but not all of them on every push (see below).
 
 | Gate | Command |
 | --- | --- |
@@ -48,6 +48,29 @@ runs the same commands.
 
 Run the proof tests in release mode: a debug build of the prover is too slow to
 be useful, and the gates are recorded against optimised output.
+
+### What CI runs, and when
+
+- **On a pull request and on a push to `main`** (`ci.yml`): format, lint and
+  dependency checks on Linux, the Rust tests, the byte gate on aarch64 Linux,
+  the WebAssembly gate and the JavaScript packages. A change that touches only
+  documentation (`docs/`, `website/`, `bench/results/`, Markdown files) does not
+  run it; `docs.yml` builds the site and checks the guides for a change to the
+  documentation, the website or the packages.
+- **Every night, and only when `main` has changed** (`nightly.yml`, then
+  `conformance.yml` an hour later): what is slow or needs another platform. That
+  is the release profile, the byte gate and clippy on macOS, the Android and iOS
+  builds, the Swift package, the emulator and simulator proofs, the threads
+  modules, and the full conformance run.
+- **On a tag `v*`**: `conformance.yml` in full, `release.yml`, and the site's
+  deployment. A tag does not start `nightly.yml`.
+- **By hand**: `nightly.yml` and `conformance.yml` have `workflow_dispatch`, and
+  a manual run always runs everything in it. Use it on your branch when a change
+  touches what only the nightly checks (the Metal backend, the Android or iOS
+  builds, the React Native packages).
+
+A pull request that passes `ci.yml` has not passed the nightly's checks.
+[docs/building.md](docs/building.md#continuous-integration) has the full table.
 
 Some tests need artefacts that are fetched over the network (the network's
 parameters and the deployed circuits' keys; `ci/fetch-artefacts.sh` fetches

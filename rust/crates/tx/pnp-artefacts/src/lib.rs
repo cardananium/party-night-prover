@@ -32,11 +32,13 @@
 //!    install runs right after the fetch and puts the key index beside the
 //!    artefact, in the layout `pnp_context_prepare` reopens.
 //!
-//! Nothing in this crate proves, and nothing seeds an RNG. A seeded proof is
-//! a conformance fixture (`pnp::context_prove_seeded`, Rust-only). Every
-//! production proving entry (`pnp_context_prove`, `pnpw_prove_paged_input`,
-//! `PnpProvider` in `pnp-tx`) draws from OS entropy. The cache holds public
-//! parameters and keys only: no witness, no proof, nothing private.
+//! Nothing in this crate proves, and nothing seeds an RNG. Seeded proving is
+//! for tests only: a seeded proof is a conformance fixture
+//! (`pnp::context_prove_seeded`, Rust-only, with the `seeded-for-tests`
+//! feature of `pnp-ffi`). Every production proving entry
+//! (`pnp_context_prove`, `pnpw_prove_paged_input`, `PnpProvider` in
+//! `pnp-tx`) draws from OS entropy. The cache holds public parameters and
+//! keys only: no witness, no proof, nothing private.
 //!
 //! # The browser counterpart
 //!

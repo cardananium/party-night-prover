@@ -45,7 +45,10 @@ runs=1
 results=""
 scratch="${PNP_CEILING_SCRATCH:-$ROOT/ci/out/ceiling-scratch}"
 zk="${MIDNIGHT_PP:-$HOME/.cache/midnight/zk-params}"
-cpus="${PNP_CEILING_CPUS:-8}"
+# Default: 8, or the machine's own count when it has fewer (docker refuses
+# --cpus above it; GitHub's arm runner has 4).
+host_cpus="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 8)"
+cpus="${PNP_CEILING_CPUS:-$(( host_cpus < 8 ? host_cpus : 8 ))}"
 threads=""
 image="${PNP_CEILING_IMAGE:-alpine:3.20}"
 mode=paged

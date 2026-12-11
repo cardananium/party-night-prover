@@ -216,13 +216,14 @@ export const UNSTABLE_PROVER_OPTIONS = [
  */
 export interface UnstableProveTransactionOptions {
   /**
-   * The root of the conformance fixture's randomness
+   * Seeded proving is for tests only: the test stand's option. It is the
+   * root of the conformance fixture's randomness
    * (`StdRng::seed_from_u64(seed)`). The transaction is proven at a fixed
    * seed so that its bytes can be compared with the goldens. The blinding
-   * is then predictable. Never use a seed with a real witness. Only a stand
-   * module (`scripts/build-wasm.sh stand`) has the entry point behind it.
-   * The module a wallet loads refuses a seed with an error that names the
-   * missing entry point.
+   * is then predictable, so never use a seed with a real witness. Only a
+   * stand module (`scripts/build-wasm.sh stand`) has the entry point behind
+   * it, and no seeded code at all. The module a wallet loads refuses a seed
+   * with an error that names the missing entry point.
    */
   seed?: number | null;
 }

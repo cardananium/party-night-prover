@@ -3,11 +3,30 @@ name: conformance
 # The gate that makes everything else safe to change. If this is red, no
 # optimisation work should land: we can no longer tell a scheduling change from
 # a change to the maths.
+#
+# It does not run on a push or a pull request (ci.yml does, with the fast set).
+# It runs every night at 03:17 UTC, an hour after nightly.yml, and only when
+# main has changed since the last scheduled run of this workflow that succeeded;
+# on a tag v*, so that a release has the whole of it; and by hand
+# (workflow_dispatch). The tag and the manual run always run. The first job,
+# `changed`, makes that choice, and every job below needs it, those that need
+# `fixtures` through it. docs/building.md ("Continuous integration") lists what
+# runs where.
 
 on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
   push:
-    branches: [main]
-  pull_request:
+    tags: ["v*"]
+
+# One run of this workflow per ref at a time. A newer push to a branch or a
+# pull request would replace the run before it, and a tag's run is never
+# cancelled. None of the triggers above is a branch push or a pull request, so
+# no run cancels another.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')) }}
 
 env:
   # Keep equal to the channel in rust-toolchain.toml (and to ci.yml).
@@ -15,10 +34,43 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Whether main has moved since the last scheduled run of this workflow that
+  # succeeded (the same rule as nightly.yml's `changed`, which says why a run
+  # of skipped jobs counts). A tag or a manual run always runs; so does a
+  # schedule when the list of runs cannot be read or holds no success.
+  changed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.compare.outputs.run }}
+    steps:
+      - id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          run=true
+          if [ "$EVENT" = schedule ]; then
+            last="$(gh api "repos/$REPO/actions/workflows/conformance.yml/runs?event=schedule&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // empty' || true)"
+            echo "the last successful scheduled run checked: ${last:-none}"
+            if [ -n "$last" ] && [ "$last" = "$SHA" ]; then
+              run=false
+            fi
+          fi
+          echo "this commit: $SHA; run=$run"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   # The Midnight-derived test fixtures (.github/actions/fixtures): made once per
   # change of their pins by ci/fetch-fixtures.sh, restored by every job below
   # that proves them, with PNP_REQUIRE_FIXTURES=1.
   fixtures:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -145,7 +197,7 @@ jobs:
       # lavapipe is Mesa's, needs no GPU, and is what makes the differential
       # census runnable on a container at all — the point being that the census
       # is the thing that catches a wrong MSM, and it must run somewhere every
-      # push rather than only on a developer's machine.
+      # night and on every release tag rather than only on a developer's machine.
       #
       # Not yet run on GitHub's runners; every step of this job was reproduced
       # locally, in order. The first remote run is the confirmation.
@@ -174,7 +226,8 @@ jobs:
   # (first run on GitHub, 2026-12-11). The GPU backends are checked on real
   # devices before a release (docs/building.md).
   webgpu:
-    if: vars.PNP_CI_GPU == 'true'
+    needs: changed
+    if: needs.changed.outputs.run == 'true' && vars.PNP_CI_GPU == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -203,7 +256,8 @@ jobs:
   # (docs/building.md); everything else in the crate still runs. Like the
   # webgpu job, it runs only when the repository variable PNP_CI_GPU is `true`.
   metal:
-    if: vars.PNP_CI_GPU == 'true'
+    needs: changed
+    if: needs.changed.outputs.run == 'true' && vars.PNP_CI_GPU == 'true'
     runs-on: macos-26
     env:
       PNP_ALLOW_NO_GPU: "1"
@@ -237,6 +291,8 @@ jobs:
   #
   # Real phone-GPU numbers need a device farm and are not attempted here.
   android-build:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

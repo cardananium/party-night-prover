@@ -98,7 +98,7 @@ fn split_input(input_len: u32) -> Result<(Vec<u8>, SuppliedKeys), TxError> {
     Ok((bytes[4..tx_end].to_vec(), keys))
 }
 
-pub(crate) fn prove_with(input_len: u32, seed: Option<u64>, t_ms: f64) -> i32 {
+pub(crate) fn prove_with(input_len: u32, root: tx::Root, t_ms: f64) -> i32 {
     crate::cancel::arm();
     crate::progress::arm();
     let (bytes, keys) = match split_input(input_len) {
@@ -128,15 +128,18 @@ pub(crate) fn prove_with(input_len: u32, seed: Option<u64>, t_ms: f64) -> i32 {
     let mut own = 0;
     let result = run_journalled(
         bytes.len() as u32,
-        seed.unwrap_or(0),
+        root.journal_seed(),
         0,
         0,
         check.k_max() as u16,
         t_ms,
         || {
-            let result = match seed {
-                Some(seed) => prover.prove_transaction_seeded(&bytes, &keys, &options, seed),
-                None => prover.prove_transaction(&bytes, &keys, &options),
+            let result = match root {
+                tx::Root::Host => prover.prove_transaction(&bytes, &keys, &options),
+                #[cfg(feature = "stand")]
+                tx::Root::Seeded(seed) => {
+                    prover.prove_transaction_seeded(&bytes, &keys, &options, seed)
+                }
             };
             match result {
                 Ok(proven) => {

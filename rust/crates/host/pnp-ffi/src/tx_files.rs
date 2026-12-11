@@ -75,8 +75,8 @@ pub struct PnpTxKeyFile {
 }
 
 /// The key files of one location, in Rust types. [`PnpTxKeyFile`] decodes to
-/// it, and the seeded twin
-/// ([`prove_tx_seeded_files`](crate::tx::prove_tx_seeded_files)) takes it.
+/// it, and the seeded twin (`tx::prove_tx_seeded_files`, with the
+/// `seeded-for-tests` feature) takes it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeyFiles {
     pub location: String,

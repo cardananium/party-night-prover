@@ -125,6 +125,11 @@ cargo test --release -p pnp-prover -p pnp-keygen -p pnp-domain -p pnp-store
   exist only in a library built with `--features bench`. The tests and examples that call
   them declare `required-features = ["bench"]`, so run them with
   `cargo test --release -p pnp-ffi --features bench`.
+- **Seeded entry points are a feature.** Seeded proving is for tests only. The crates'
+  `seeded-for-tests` feature (`pnp-tx`, `pnp-tx-v9`, `pnp-ffi`) turns on `prove_transaction_seeded`
+  and its relatives. Those crates' own tests get it without a flag, `pnp-ffi`'s `bench`
+  feature and `pnp-wasm`'s `stand` feature include it, and a normal dependency does not
+  have it.
 - **The full test suite** is `cargo test --release --workspace`. It is long. The tests
   that prove the built-in circuits and the transactions need the artefacts
   ([Fetching artefacts](#fetching-artefacts)) and the [test fixtures](#test-fixtures),
@@ -403,7 +408,8 @@ scripts/build-wasm.sh gpu          # the WebGPU agent: pnp_gpu_agent.js and its 
 what a wallet needs around it. The `stand` builds add what only the conformance gates,
 the measurements and the tests use: the golden, synthetic and production-shaped circuits,
 the seeded transaction entry point and the A/B switches. They link `pnp-conformance` and
-`pnp-workload` to get them, and they are never packaged.
+`pnp-workload` to get them, and they turn on the `seeded-for-tests` feature of the
+transaction crates. They are never packaged.
 
 Outputs go to `web/out`, which git ignores. For `gpu`, the output is the GPU agent's glue
 and module, beside a copy of its worker script (`packages/web/src/gpu-agent.js`) and of
@@ -826,9 +832,12 @@ the same fixtures through each host's entry point:
 | iOS | `ci/run-simulator.sh`: a proof in the simulator against the golden |
 | packaged | `packages/scripts/pack-gate.mjs`: the packed tarballs installed in a clean directory, then the page tests |
 
-Production hosts never process real witnesses through a seeded path. Seeded entry points
-(a seed argument, a fixture-prove call) exist for these gates and are marked as
-conformance-only. In the JavaScript packages they are outside the main entries. The seed
+Seeded proving is for tests only. Production hosts never process real witnesses through a
+seeded path. Seeded entry points (a seed argument, a fixture-prove call) exist for these
+gates and are marked as conformance-only. In the Rust crates they exist only behind the
+`seeded-for-tests` feature, which the tests of those crates and the `stand` and `bench`
+builds turn on and a normal dependency does not. In the JavaScript packages they are
+outside the main entries. The seed
 of a transaction is `unstable.seed` (page and extension) or `proveTransactionSeeded` of
 `@cardananium/prover-core/unstable`. The React Native fixture call is `proveFixture` of
 the `/testing` entry.
@@ -903,7 +912,8 @@ specification is a bug.
 - The order of random draws, transcript writes, the lookup permutation's fill rule, the
   grouping of opening queries and the limb boundaries of the quotient are specification.
   A new schedule may do anything else.
-- A seeded proving call is a fixture. Never give one a real witness.
+- Seeded proving is for tests only. A seeded proving call is a fixture: it exists only
+  behind the `seeded-for-tests` feature, and you never give it a real witness.
 - A change to a persisted format is tested through the real open path on every host, in
   both directions: the new build reads the old layout, and the old build reads the new one
   ([Upgrades and compatibility](storage-formats.md#upgrades-and-compatibility)).
@@ -934,6 +944,47 @@ refuses what it cannot read and reads what it can. Test each change as the rules
 - The scratch's XChaCha20-Poly1305 in `pnp-store` is this project's own code, checked by a
   self-test against the `chacha20poly1305` crate on every path. The threads gate runs it in
   the built module as `pnpw_seal_selftest`. A change to it keeps that test.
+
+### Continuous integration
+
+The checks are split by how long they take and how often they are worth running. A push
+or a pull request gets the fast set. The slow and the duplicated checks run at night, and
+only when `main` has changed. A release tag gets the full conformance run on top of the
+release itself.
+
+| When | Workflow | What runs |
+| --- | --- | --- |
+| A push to `main`, a pull request | `ci.yml` | `fixtures` (the test fixtures the others restore), `lint` (format, clippy for each feature set Linux builds, `cargo deny`, `THIRD_PARTY.md` against `Cargo.lock`, shellcheck, the script tests), `spirv-fresh` (the checked-in Vulkan shaders match their sources), `test` (the Rust tests in four shards on x86_64 Linux), `byte-gate` on aarch64 Linux, `wasm-gate` (the WebAssembly module reproduces the native proof bytes), `packages` (types, tests, the React Native module's C++ tests) |
+| A push to `main`, a tag `v*`, and a pull request that changes `docs/`, `website/`, `packages/` or the C header | `docs.yml` | Builds the site and checks the guides' snippets and links; a push to `main` or a tag also deploys it |
+| Every night, 02:17 UTC | `nightly.yml` | The slow and wide checks: the real release profile, the byte gate and clippy on macOS, the ledger 9 tests, the threads modules and the pack gate, the Android cross-build with the AAR and its checks, the Android emulator, the React Native example (against the AAR and from source), the Swift package, the iOS simulator, the iOS packages, the Vulkan shaders recompiled with the NDK's tools, the 1 GiB container ceiling, the declared minimum Rust version |
+| Every night, 03:17 UTC | `conformance.yml` | The workspace tests in release mode, the byte gate on x86_64 Linux, the allocator gates, a Windows check of the policy layer, the Android and iOS cross-builds with the simulator proof, the Vulkan backend on a software device, the browser gate; `metal` and `webgpu` only when the repository variable `PNP_CI_GPU` is `true` |
+| A tag `v*` | `conformance.yml`, `release.yml` | The same conformance run, whether or not `main` changed, and the release's builds and gates ([Releases](#releases)); `docs.yml` deploys the site |
+| By hand | `nightly.yml`, `conformance.yml` | Everything of that workflow, whether or not `main` changed (`gh workflow run nightly.yml`, or Run workflow on the Actions page, which also takes a branch) |
+
+`fixtures-weekly.yml` makes the test fixtures again from nothing every Sunday, and
+`publish-npm.yml` runs when a release is published ([Releases](#releases)).
+
+Details that change what a green run means:
+
+- **A change that touches only documentation does not run `ci.yml`.** That is `docs/`,
+  `website/`, `bench/results/` and Markdown files, except `website/snippets/` (its
+  `rust.rs` is built with the workspace), the shell scripts in `website/scripts/`,
+  `THIRD_PARTY.md` and the workflow files. If a required status check is configured for
+  `ci.yml`, GitHub leaves a pull request that skipped it waiting for that check.
+- **A nightly run is skipped when nothing changed.** The first job of `nightly.yml` and of
+  `conformance.yml`, `changed`, compares the commit with that of the last scheduled run of
+  the same workflow that succeeded, through the GitHub API, and every other job is skipped
+  when they are equal. A run that failed does not count, so the next night runs again. If
+  the API cannot be read, the run goes ahead. A manual run and a tag do not ask.
+- **A pull request does not run the nightly's jobs.** A change to the Metal backend, the
+  Android or iOS builds, the Swift package or the React Native packages is checked by the
+  next night, or earlier by running `nightly.yml` by hand on the branch.
+- **A tag does not start `nightly.yml`.** `release.yml` builds and gates what it ships, and
+  `conformance.yml` runs in full, but the byte gates on aarch64 Linux (`ci.yml`) and on
+  macOS (`nightly.yml`), and the rest of the nightly, are not part of a tag's runs. Before
+  tagging, look at the nightly of that commit, or run it by hand.
+- **A newer push replaces the `ci.yml` run before it** on the same branch or pull request.
+  A tag's run is never cancelled.
 
 ### Releases
 

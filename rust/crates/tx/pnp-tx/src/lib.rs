@@ -52,11 +52,13 @@
 //! (`transaction::os_seed`). Each split derives a child with
 //! `StdRng::from_rng`, as the proof server does.
 //!
-//! The seeded entry points, [`Prover::prove_transaction_seeded`] and
-//! [`PnpProvider::seeded`], are `#[doc(hidden)]`. They exist for the
-//! conformance fixture (`tests/tx_goldens.rs` against `goldens/tx.txt`) and
-//! must never be given a real witness. No host passes a seed across its
-//! ABI.
+//! Seeded proving is for tests only. The seeded entry points,
+//! `Prover::prove_transaction_seeded` and `PnpProvider::seeded`, exist only
+//! with the `seeded-for-tests` feature, and they are `#[doc(hidden)]`. They
+//! serve the conformance fixture (`tests/tx_goldens.rs` against
+//! `goldens/tx.txt`) and the measurement rigs. A seeded proof's blinding is
+//! predictable, so a real witness must never go through them. No host passes
+//! a seed across its ABI.
 //!
 //! # Resume after a kill
 //!

@@ -852,6 +852,12 @@ impl Prover {
             .map_err(|_| TxError::new(Kind::Random, "platform CSPRNG refused"))?;
         self.prove_with_root(bytes, keys, opts, StdRng::from_seed(seed))
     }
+    /// The acceptance tests' entry: the walk over
+    /// `StdRng::seed_from_u64(seed)`. Seeded proving is for tests only, and
+    /// this exists only with the `seeded-for-tests` feature: a seeded
+    /// proof's blinding is predictable, so a real witness never goes
+    /// through it.
+    #[cfg(feature = "seeded-for-tests")]
     #[doc(hidden)]
     pub fn prove_transaction_seeded(
         &self,

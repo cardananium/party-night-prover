@@ -899,8 +899,11 @@ impl Prover {
 
     /// The conformance gate's entry: the walk over
     /// `StdRng::seed_from_u64(seed)` — the root `goldens/tx.txt` was
-    /// recorded from. A fixture's path: it never sees a real witness, and no
+    /// recorded from. Seeded proving is for tests only, and this entry
+    /// exists only with the `seeded-for-tests` feature: a seeded proof's
+    /// blinding is predictable, so it never sees a real witness, and no
     /// host lets a seed cross its ABI.
+    #[cfg(feature = "seeded-for-tests")]
     #[doc(hidden)]
     pub fn prove_transaction_seeded(
         &self,
@@ -1318,6 +1321,9 @@ pub fn is_paused() -> bool {
 /// four bytes of output per step) — `tests/tx_goldens.rs` pins
 /// `StdRng::from_seed(seed32_from_u64(s)) == StdRng::seed_from_u64(s)`. The
 /// conformance gate's root, as bytes, so a resumable session can hold it.
+/// Only with the `seeded-for-tests` feature: seeded proving is for tests
+/// only.
+#[cfg(feature = "seeded-for-tests")]
 #[doc(hidden)]
 pub fn seed32_from_u64(mut state: u64) -> [u8; 32] {
     const MUL: u64 = 6364136223846793005;

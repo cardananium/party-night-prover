@@ -20,6 +20,14 @@ repository's Security tab and choose "Report a vulnerability".
 - **The witness stays on the device.** The library sends no witness anywhere. It makes
   network requests only to fetch public artefacts, and it has no automatic remote proving
   fallback.
+- **Proofs use the operating system's randomness.** Seeded proving is for tests only. A
+  production proof draws its randomness from the operating system, and no public API takes
+  a seed for bytes you supply: not the C ABI, Swift, Kotlin, React Native or the browser
+  packages, and not the Rust crates unless they are built with the `seeded-for-tests`
+  feature, which is for tests and measurements. The few seed options that remain (the web
+  package's `unstable.seed`, the React Native `testing` fixtures) belong to the test stand
+  and the measurement builds, and a shipped module or library refuses them. A seeded
+  proof's blinding is predictable, so never give one a real witness.
 - **The scratch is sealed by default.** What the prover writes to disk or to browser storage
   is encrypted and authenticated, under a key that by default lives only in memory for the
   session. An application can supply its own key, keep one for a resumable session, or turn

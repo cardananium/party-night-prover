@@ -1365,7 +1365,11 @@ fn prepare_paged(r: &mut runtime::Runtime, cfg: &Cfg, p: &PagedCfg) -> Result<u6
     let _reservation = resources::Reservation::start(limit, need, gpu)
         .map_err(|code| refuse(&journal, "memory", need.saturating_add(gpu), limit, code))?;
 
-    // The key index: reopen, or install.
+    // The key index: reopen, or install, holding it so that no other prover
+    // (in this process or another) reopens, installs or discards it meanwhile;
+    // whether it is there is read again under the lock.
+    let index_lock = pnp_keygen::index_sweep::lock(&index_dir, &digest).map_err(|_| PNP_ERR_IO)?;
+    let index_present = index_path.is_file() && head_path.is_file();
     let mut reopened = None;
     if index_present {
         match reopen_index(&pk_path, &index_path, &head_path, &digest, k, &ir) {
@@ -1425,6 +1429,7 @@ fn prepare_paged(r: &mut runtime::Runtime, cfg: &Cfg, p: &PagedCfg) -> Result<u6
             }
         }
     };
+    drop(index_lock);
     if head.k != k || Shape::of_circuit(&head.circuit, k) != shape {
         return Err(PNP_ERR_FORMAT);
     }
@@ -1745,21 +1750,35 @@ pub(crate) static REJECT_NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic:
 #[cfg(test)]
 pub(crate) static ATTEMPTS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
+/// Where one proof's randomness comes from. Production draws it from the OS
+/// CSPRNG. A seed exists only with the `seeded-for-tests` feature, because
+/// seeded proving is for tests only: a seeded proof's blinding is
+/// predictable.
+#[derive(Clone, Copy)]
+enum Entropy {
+    /// The OS CSPRNG, the only source of a build without the feature.
+    Os,
+    /// A caller's seed, the conformance goldens' RNG.
+    #[cfg(feature = "seeded-for-tests")]
+    Seeded([u8; 32]),
+}
+
 /// Makes one proof through the context.
 ///
 /// The witness is decoded and preprocessed. The prover of the context
 /// synthesises the circuit. The proof is verified against the supplied
 /// verifier key before its bytes are returned.
 ///
-/// `seed` is `None` for the ABI, which draws fresh OS entropy. It is `Some`
-/// only for the deterministic conformance path below, and so is
-/// `budget_override`.
+/// `entropy` is [`Entropy::Os`] for the ABI, which draws fresh OS entropy. A
+/// seed exists only for the deterministic conformance path below, which a
+/// build without the `seeded-for-tests` feature does not have, and
+/// `budget_override` is set only there.
 fn prove_job(
     r: &mut runtime::Runtime,
     handle: u64,
     witness: &[u8],
     capacity: usize,
-    seed: Option<[u8; 32]>,
+    entropy: Entropy,
     budget_override: Option<u64>,
 ) -> Result<Vec<u8>, i32> {
     let c = r
@@ -1779,7 +1798,7 @@ fn prove_job(
     // The progress channel's job: `pnp_progress(handle, …)`
     // admits this handle while the proof runs.
     pnp_accel::progress::set_job(handle);
-    let first = prove_attempt(r, handle, witness, seed, budget_override);
+    let first = prove_attempt(r, handle, witness, entropy, budget_override);
     if !matches!(first, Err(PNP_ERR_VERIFY)) {
         return first;
     }
@@ -1797,7 +1816,7 @@ fn prove_job(
     let Some(was) = r.gpu.suspend_auto()? else {
         return first;
     };
-    let second = prove_attempt(r, handle, witness, seed, budget_override);
+    let second = prove_attempt(r, handle, witness, entropy, budget_override);
     match &second {
         Ok(_) => r.gpu.condemn_auto(was),
         Err(_) => r.gpu.reinstate_auto(was)?,
@@ -1811,7 +1830,7 @@ fn prove_attempt(
     r: &mut runtime::Runtime,
     handle: u64,
     witness: &[u8],
-    seed: Option<[u8; 32]>,
+    entropy: Entropy,
     budget_override: Option<u64>,
 ) -> Result<Vec<u8>, i32> {
     #[cfg(test)]
@@ -1838,15 +1857,16 @@ fn prove_attempt(
     );
     let com_inst = <IrSource as Relation>::format_committed_instances(&pre);
     let pi = <IrSource as Relation>::format_instance(&pre.pis).map_err(|_| PNP_ERR_WITNESS)?;
-    let seed = match seed {
-        Some(seed) => seed,
-        None => {
+    let seed = match entropy {
+        Entropy::Os => {
             let mut seed = [0u8; 32];
             rand_core::OsRng
                 .try_fill_bytes(&mut seed)
                 .map_err(|_| PNP_ERR_RANDOM)?;
             seed
         }
+        #[cfg(feature = "seeded-for-tests")]
+        Entropy::Seeded(seed) => seed,
     };
     let mut rng = ChaCha20Rng::from_seed(seed);
     let mut transcript = CircuitTranscript::<blake2b_simd::State>::init();
@@ -2282,7 +2302,7 @@ pub unsafe extern "C" fn pnp_context_prove(
     // the counters are read under the runtime lock, so around the job, not in it).
     let gpu0 = crate::progress::gpu_sample();
     let result = runtime::job(handle, |r| {
-        prove_job(r, handle, witness, capacity, None, None)
+        prove_job(r, handle, witness, capacity, Entropy::Os, None)
     });
     crate::progress::gpu_report(gpu0);
     // A cancelled proof, or one past its deadline, is
@@ -2317,9 +2337,12 @@ pub unsafe extern "C" fn pnp_context_prove(
 /// a caller seed — the byte gate's RNG, so the bytes can be held against
 /// `goldens/deployed.txt` — and, for a paged context, an optional resident
 /// budget that bypasses prepare's admission so a test can force blocks
-/// smaller than `n` at the deployed `k`. Rust-only: not `extern "C"`, not in
-/// `pnp.h`; a C, Swift or React Native caller cannot reach it, and nothing
-/// that processes real private inputs may.
+/// smaller than `n` at the deployed `k`. Seeded proving is for tests only:
+/// this exists only with the `seeded-for-tests` feature, and is Rust-only
+/// (not `extern "C"`, not in `pnp.h`); a C, Swift or React Native caller
+/// cannot reach it, and nothing that processes real private inputs may,
+/// because a seeded proof's blinding is predictable.
+#[cfg(feature = "seeded-for-tests")]
 #[doc(hidden)]
 pub fn context_prove_seeded(
     handle: u64,
@@ -2332,7 +2355,14 @@ pub fn context_prove_seeded(
     }
     let gpu0 = crate::progress::gpu_sample();
     let result = runtime::job(handle, |r| {
-        prove_job(r, handle, witness, MAX_PROOF, Some(seed), budget_override)
+        prove_job(
+            r,
+            handle,
+            witness,
+            MAX_PROOF,
+            Entropy::Seeded(seed),
+            budget_override,
+        )
     });
     crate::progress::gpu_report(gpu0);
     result

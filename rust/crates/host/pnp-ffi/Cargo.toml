@@ -116,7 +116,15 @@ vulkan = ["dep:pnp-vulkan"]
 # proof fixtures, the legacy proof runners, explicit backend selection, stage
 # diagnostics and the accelerator's counters. Off in the shipped library; its
 # fixtures pull the test crates in.
-bench = ["dep:pnp-workload"]
+bench = ["dep:pnp-workload", "seeded-for-tests"]
+# The seeded entry points of the Rust API (`prove_tx_seeded`,
+# `prove_tx_seeded_files`, `context_prove_seeded`) and the paths behind
+# them. Seeded proving is for tests only: a seeded proof's blinding is
+# predictable, which breaks zero knowledge, so never give one a real witness.
+# Off, the library has no seeded path at all. `bench` includes it (the
+# fixture entry `pnp_fixture_prove_tx` takes a seed), and the tests below get
+# it from the dev-dependency on this crate.
+seeded-for-tests = ["pnp-tx/seeded-for-tests", "pnp-tx-v9/seeded-for-tests"]
 
 # Targets that call the measurement entries (include/pnp_bench.h) need the
 # `bench` feature: `cargo test -p pnp-ffi --features bench` runs them.
@@ -125,6 +133,11 @@ name = "invalid_k"
 required-features = ["bench"]
 
 [dev-dependencies]
+# The tests call the seeded entry points: this crate again, with the feature
+# on, so a plain `cargo test -p pnp-ffi` runs them. Its default features are
+# off here, so that a `--no-default-features` test run still builds without
+# the allocator; the features the run asks for apply as they are.
+pnp-ffi = { path = ".", default-features = false, features = ["seeded-for-tests"] }
 # The fixture cache (ci/fetch-fixtures.sh) and its pins: the transaction
 # fixtures and the deployed preimages are not in the repository.
 pnp-fixtures.workspace = true

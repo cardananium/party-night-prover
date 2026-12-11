@@ -13,6 +13,10 @@
 //! The native and browser hosts share the raw-blob [`Host`] interface of
 //! `pnp-tx`. Every production call draws a fresh root seed from the
 //! platform's CSPRNG.
+//!
+//! Seeded proving is for tests only. `Prover::prove_transaction_seeded`
+//! exists only with the `seeded-for-tests` feature, and a real witness must
+//! never go through it, because a seeded proof's blinding is predictable.
 
 pub mod context_v3;
 mod engine;

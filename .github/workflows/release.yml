@@ -213,14 +213,14 @@ jobs:
   # ---------------------------------------------------------------------------
   ios:
     needs: [fixtures, version]
-    # As ci.yml's swift-package job: the xcode-27 image, which carries XCODE_VERSION.
+    # As nightly.yml's swift-package job: the xcode-27 image, which carries XCODE_VERSION.
     runs-on: xcode-27
     timeout-minutes: 180
     env:
       VERSION: ${{ needs.version.outputs.version }}
       # The Xcode the archive is built with; its checksum depends on it. Equal
-      # to ci.yml's swift-package job (whose comment says why), and the one to
-      # compute the checksum with before tagging.
+      # to nightly.yml's swift-package job (whose comment says why), and the
+      # one to compute the checksum with before tagging.
       XCODE_VERSION: "27.2"
     steps:
       - uses: actions/checkout@v4
@@ -283,7 +283,7 @@ jobs:
       # FetchTests' live HTTPS check reaches srs.midnight.network and the S3
       # bucket over the internet; a release does not wait on those hosts being up
       # (the artefacts above come from the cache when it hits), so it is left out
-      # here. ci.yml runs it on every push and nightly.yml every night.
+      # here. nightly.yml runs it every night (swift-package and ios-packages).
       - name: The Swift package's tests against the release archive (simulator)
         env:
           PNP_TEST_NETWORK: "0"

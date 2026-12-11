@@ -343,6 +343,8 @@ pub fn open_index<T: CurrentRelation>(
     digest: &[u8; 32],
     cfg: &Config,
 ) -> Result<(KeyHead, Store<F>, bool), TxError> {
+    // Held to the end: the index is reopened or installed by one prover at a time.
+    let _index_lock = host.index_lock(key, digest)?;
     match reopen_index(host, location, key, ir, digest) {
         Ok(Some((head, store))) => return Ok((head, store, true)),
         Ok(None) => {}

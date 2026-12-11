@@ -65,14 +65,17 @@ mod tx_files;
 pub mod tx_v9;
 pub use tx::{
     decode_keys, encode_keys, pnp_check_tx, pnp_check_tx_files, pnp_estimate_tx,
-    pnp_estimate_tx_files, pnp_prove_tx, pnp_prove_tx_files, pnp_tx_last_error, prove_tx_seeded,
-    prove_tx_seeded_files, KeyFiles, PnpTxCheck, PnpTxConfig, PnpTxEstimate, PnpTxKeyFile,
-    ProvingKeyMaterial, TxOptions, Walked, PNP_EVENT_TX_PROOF, PNP_LEDGER_V8, PNP_LEDGER_V9,
-    PNP_TX_ABI_V1, PNP_TX_ABI_V2, PNP_TX_ABI_V3, PNP_TX_ABI_V4, PNP_TX_FLAG_PLAIN_SCRATCH,
-    PNP_TX_KEY_FILE_BESIDE, PNP_TX_PROOF_SLACK,
+    pnp_estimate_tx_files, pnp_prove_tx, pnp_prove_tx_files, pnp_tx_last_error, KeyFiles,
+    PnpTxCheck, PnpTxConfig, PnpTxEstimate, PnpTxKeyFile, ProvingKeyMaterial, TxOptions, Walked,
+    PNP_EVENT_TX_PROOF, PNP_LEDGER_V8, PNP_LEDGER_V9, PNP_TX_ABI_V1, PNP_TX_ABI_V2, PNP_TX_ABI_V3,
+    PNP_TX_ABI_V4, PNP_TX_FLAG_PLAIN_SCRATCH, PNP_TX_KEY_FILE_BESIDE, PNP_TX_PROOF_SLACK,
 };
 #[cfg(feature = "bench")]
 pub use tx::{pnp_fixture_prove_tx, TX_FIXTURES};
+// The seeded conformance entries. Seeded proving is for tests only: they
+// exist only with the `seeded-for-tests` feature.
+#[cfg(feature = "seeded-for-tests")]
+pub use tx::{prove_tx_seeded, prove_tx_seeded_files};
 /// The artefact fetch as a C entry. `pnp_artefacts_fetch` uses the manifest,
 /// the resuming fetcher and the verification of `pnp-artefacts`.
 /// `Prover.create` on a phone runs it before its first transaction.

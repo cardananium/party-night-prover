@@ -28,10 +28,13 @@ The same circuit, witness and seed give the same proof bytes:
 - on the CPU and on any GPU backend;
 - natively, in WebAssembly with one thread or many, on Android and on iOS.
 
-This is a property of seeded test runs. A production proof draws fresh randomness from the
-operating system and is not compared with anything. The seeded entry points exist for the
-tests only and are marked as such: a seeded proof's blinding is predictable, so a real
-witness must never be given to one.
+This is a property of seeded test runs. Seeded proving is for tests only. A production
+proof always draws fresh randomness from the operating system and is not compared with
+anything. The seeded entry points exist only for the test suite and for measurements, and
+only behind the `seeded-for-tests` feature of the Rust crates (`pnp-tx`, `pnp-tx-v9` and
+`pnp-ffi`). A build without the feature has no seeded path at all, and the WebAssembly
+module that the npm packages ship is built without it. Never pass a real witness to a
+seeded entry point: its blinding is predictable, which breaks zero knowledge.
 
 ## Comparison with Midnight's prover
 

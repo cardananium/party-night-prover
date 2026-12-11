@@ -108,15 +108,16 @@ fn supplied(keys: &[u8], files: &[ReadKeyFiles], no_scratch: bool) -> Result<Sup
 /// it is returned.
 ///
 /// The job, its deadline, its controls and its progress are those of
-/// `pnp_prove_tx`. `root_seed` is `None` in production (the OS CSPRNG). A
-/// seed comes only from the seeded twin (`tx::prove_tx_seeded_files`).
+/// `pnp_prove_tx`. `root` is [`tx::Root::Os`] in production (the OS CSPRNG).
+/// A seed comes only from the seeded twin (`tx::prove_tx_seeded_files`),
+/// which exists only with the `seeded-for-tests` feature.
 pub(crate) fn prove(
     bytes: &[u8],
     keys: &[u8],
     files: &[ReadKeyFiles],
     opts: &TxOptions,
     deadline_ms: u64,
-    root_seed: Option<u64>,
+    root: tx::Root,
 ) -> Result<Vec<u8>, i32> {
     let keys = supplied(keys, files, opts.scratch_dir.is_none())?;
     runtime::job(0, |r| {
@@ -134,9 +135,10 @@ pub(crate) fn prove(
         if let Some(token) = runtime::active_token() {
             options = options.cancel(token);
         }
-        let run = |options: &Options| match root_seed {
-            None => prover.prove_transaction(bytes, &keys, options),
-            Some(seed) => prover.prove_transaction_seeded(bytes, &keys, options, seed),
+        let run = |options: &Options| match root {
+            tx::Root::Os => prover.prove_transaction(bytes, &keys, options),
+            #[cfg(feature = "seeded-for-tests")]
+            tx::Root::Seeded(seed) => prover.prove_transaction_seeded(bytes, &keys, options, seed),
         };
         let mut result = run(&options);
         // As `tx::prove_job`: over the accelerator's budget, the policy
