@@ -173,6 +173,8 @@ say "the package: dist/ and the xcframework"
 if [ ! -d "$ROOT/packages/node_modules/typescript" ]; then
     (cd "$ROOT/packages" && npm install --no-audit --no-fund)
 fi
+# The package's declarations import core's: core first (as android-example.sh does).
+(cd "$ROOT/packages" && npm run --silent build --workspace @cardananium/prover-core)
 (cd "$PKG" && npm run --silent build)
 XCF="$PKG/ios/Pnp.xcframework"
 need_rust=0

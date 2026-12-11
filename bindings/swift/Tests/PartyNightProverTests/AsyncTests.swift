@@ -289,9 +289,13 @@ final class AsyncTests: XCTestCase {
         var outcome = "never started"
         for _ in 0..<3 {
             let (updates, sink) = AsyncStream.makeStream(of: PnpProgress.self)
+            let streamSawPark = Flag()
             let collector = Task { () -> [PnpProgress] in
                 var seen: [PnpProgress] = []
-                for await snapshot in updates { seen.append(snapshot) }
+                for await snapshot in updates {
+                    seen.append(snapshot)
+                    if snapshot.state == UInt64(PNP_PROGRESS_PAUSED) { streamSawPark.set() }
+                }
                 return seen
             }
             let task = Task { try await prover.proveTransaction(tx, progress: sink) }
@@ -299,8 +303,14 @@ final class AsyncTests: XCTestCase {
             post(UIApplication.didEnterBackgroundNotification)
             var parked = try await waitForState(prover, UInt64(PNP_PROGRESS_PAUSED), seconds: 10)
             if parked {
-                // Stays parked while the app is in the background.
+                // Stays parked while the app is in the background, long enough for the
+                // stream's sampler (every 250 ms, at utility priority) to report it,
+                // however slow the machine.
                 try await Task.sleep(for: .milliseconds(800))
+                let until = Date().addingTimeInterval(10)
+                while !streamSawPark.isSet && Date() < until {
+                    try await Task.sleep(for: .milliseconds(50))
+                }
                 parked = try prover.progress().state == UInt64(PNP_PROGRESS_PAUSED)
                 XCTAssertTrue(parked, "the proof left its park in the background")
             }
@@ -473,6 +483,14 @@ final class AsyncTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(10))
         }
         return false
+    }
+
+    /// A flag set from one task and read from another.
+    final class Flag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = false
+        func set() { lock.lock(); value = true; lock.unlock() }
+        var isSet: Bool { lock.lock(); defer { lock.unlock() }; return value }
     }
 
     struct TimedOut: Error, CustomStringConvertible {

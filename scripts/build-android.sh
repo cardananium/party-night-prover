@@ -36,6 +36,14 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
+# rustup picks a toolchain by the working directory, not by --manifest-path, and a
+# Gradle build runs from the app's directory, outside these sources: name the
+# toolchain their rust-toolchain.toml pins, or the machine's default (on a CI image,
+# a stable without the Android targets) would build.
+if [ -z "${RUSTUP_TOOLCHAIN:-}" ] && [ -f "$ROOT/rust-toolchain.toml" ]; then
+    RUSTUP_TOOLCHAIN="$(sed -n 's/^channel *= *"\(.*\)"/\1/p' "$ROOT/rust-toolchain.toml" | head -1)"
+    if [ -n "$RUSTUP_TOOLCHAIN" ]; then export RUSTUP_TOOLCHAIN; else unset RUSTUP_TOOLCHAIN; fi
+fi
 RUST="$ROOT/rust"
 TARGET_DIR="${CARGO_TARGET_DIR:-$RUST/target}"
 
