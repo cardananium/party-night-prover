@@ -1,0 +1,33 @@
+[package]
+name = "pnp-zkir-v3-vm"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Witness preprocessing for the 0.8 proof line: the ZKIR 3 interpreter and ZKIR 2 at its newest minor version, as adapters over Midnight's public types that hand the witness to the prover"
+
+[dependencies]
+anyhow.workspace = true
+group.workspace = true
+midnight-base-crypto-v3.workspace = true
+midnight-transient-crypto-v3.workspace = true
+midnight-zkir-v3.workspace = true
+midnight-zkir-v2 = { package = "midnight-zkir", version = "=2.2.0" }
+midnight-curves.workspace = true
+pnp-accel-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2-v3 = { package = "sha2", version = "0.11" }
+sha3 = "0.11"
+
+[dev-dependencies]
+pnp-keygen.workspace = true
+pnp-prover.workspace = true
+pnp-store.workspace = true
+midnight-proofs.workspace = true
+midnight-zk-stdlib.workspace = true
+rand.workspace = true
+rand_chacha.workspace = true
+pollster = "0.4"

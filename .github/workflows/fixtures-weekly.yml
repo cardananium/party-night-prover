@@ -1,0 +1,52 @@
+# Every week, the Midnight-derived test fixtures made again from nothing: no fixture
+# cache and no zk-params cache, so the network's SRS and keys are fetched from their
+# buckets, the ledger crates' builders and the two examples run, and the proof-server
+# containers (pinned by digest in ci/fetch-fixtures.sh) answer pin-wire again. Every
+# file must match the pins this repository keeps. The pull-request and nightly jobs
+# restore a cache keyed by those pins and the generators' sources, so an input that
+# drifts outside the repository (a bucket's file, a crate's build, a container's
+# answer) shows here first.
+
+name: fixtures-weekly
+
+on:
+  schedule:
+    - cron: "41 3 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fixtures-weekly
+  cancel-in-progress: true
+
+env:
+  RUST_TOOLCHAIN: "1.99.1"
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_RELEASE_DEBUG: "0"
+
+jobs:
+  from-nothing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+
+      # The build cache only: it holds compiled crates, never a fixture or an input.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: fixtures
+
+      - name: Every set from nothing, checked against its pins
+        run: |
+          export PNP_FIXTURES="$RUNNER_TEMP/fixtures" MIDNIGHT_PP="$RUNNER_TEMP/zk-params"
+          mkdir -p "$MIDNIGHT_PP"
+          ci/fetch-fixtures.sh --strict

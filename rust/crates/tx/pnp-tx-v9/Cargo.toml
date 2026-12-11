@@ -1,0 +1,50 @@
+[package]
+name = "pnp-tx-v9"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Ledger 9 transaction proving: the ledger's own walk over the paged prover, with each proof dispatched to the 0.7 or the 0.8 proof line by its resolved circuit IR"
+
+[dependencies]
+midnight-ledger-v9 = { version = "=1.0.2", default-features = false }
+midnight-transient-crypto-v3 = { package = "midnight-transient-crypto", version = "=3.1.0" }
+# Its `data_provider::MidnightDataProvider` (the proof server's fetcher) is
+# linked but never called: keys and the SRS come through pnp-artefacts
+# (pnp-tx's `src/keys.rs`). Keep it so on Android: its reqwest 0.13 verifies through
+# rustls-platform-verifier, whose Android half needs a JNI init with an app
+# Context that nothing in this library performs, and panics ("Expect
+# rustls-platform-verifier to be initialized") at the first HTTPS handshake;
+# pnp-artefacts' client reads Android's CA directories instead.
+midnight-base-crypto = "=1.1.1"
+midnight-onchain-runtime-v4 = { package = "midnight-onchain-runtime", version = "=4.0.1" }
+midnight-storage-v3 = { package = "midnight-storage", version = "=3.1.0" }
+midnight-serialize = "=1.2.1"
+midnight-zkir-v3 = { package = "midnight-zkir", version = "=3.2.1" }
+midnight-zkir-v2 = { package = "midnight-zkir", version = "=2.2.0" }
+midnight-transient-crypto-v2 = { package = "midnight-transient-crypto", version = "=2.2.0" }
+midnight-proofs.workspace = true
+midnight-curves.workspace = true
+midnight-zk-stdlib.workspace = true
+pnp-tx.workspace = true
+pnp-zkir-vm = { path = "../../prover/pnp-zkir-vm" }
+pnp-zkir-v3-vm = { path = "../../prover/pnp-zkir-v3-vm" }
+pnp-prover.workspace = true
+pnp-keygen.workspace = true
+pnp-ir.workspace = true
+pnp-store.workspace = true
+pnp-admit.workspace = true
+pnp-accel-core.workspace = true
+anyhow = "1"
+rand.workspace = true
+rand_core.workspace = true
+sha2.workspace = true
+blake2b_simd.workspace = true
+flate2 = "1"
+
+[dev-dependencies]
+midnight-ledger-v9 = { version = "=1.0.2", features = ["proving", "test-utilities"] }
+pnp-ledger9-fixtures = { path = "../../test/pnp-ledger9-fixtures" }
+tempfile = "3"

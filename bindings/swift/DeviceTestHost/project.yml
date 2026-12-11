@@ -1,0 +1,139 @@
+# XcodeGen spec of the app that hosts the package's tests on a physical iPhone.
+# Xcode runs a Swift package's tests in a simulator by itself, but on a device a
+# test bundle needs a host application; this is that application and a unit-test
+# target over the same sources as the package's test target
+# (../Tests/PartyNightProverTests). scripts/test-swift-package.sh --device
+# generates PnpDeviceTests.xcodeproj beside this file (ignored by git) and runs
+# it.
+name: PnpDeviceTests
+
+options:
+  bundleIdPrefix: com.cardananium.prover
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+
+packages:
+  PartyNightProver:
+    path: ../../..
+
+settings:
+  base:
+    CODE_SIGN_STYLE: Automatic
+    # The team is given on the xcodebuild command line, never written here.
+    DEVELOPMENT_TEAM: $(PNP_TEAM)
+    # The bundle identifiers' prefix; scripts/test-swift-package.sh passes
+    # PNP_BUNDLE_PREFIX when the environment names one (a team registers its
+    # own identifiers).
+    PNP_BUNDLE_PREFIX: com.cardananium.prover
+    SWIFT_VERSION: "6.0"
+
+targets:
+  PnpTestHost:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      # Both networks' deployed sets, which scripts/test-swift-package.sh
+      # --device copies here from the Mac's artefact cache (ignored by git):
+      # the tests fetch from the bundle, so the phone needs no network. Empty
+      # when the run fetches over the network; the build needs the folder.
+      - path: Artefacts
+        type: folder
+        buildPhase: resources
+        optional: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(PNP_BUNDLE_PREFIX).testhost
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        # The scene life cycle (HostApp.swift): the current SDK launches no app
+        # without it.
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+
+  PartyNightProverDeviceTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: ../Tests/PartyNightProverTests
+        excludes:
+          - Fixtures
+      - path: ../Tests/PartyNightProverTests/Fixtures
+        type: folder
+        buildPhase: resources
+      # SwiftPM generates Bundle.module for a target with resources; an Xcode
+      # target does not, so the tests' bundle is named here.
+      - path: BundleModule.swift
+    dependencies:
+      - target: PnpTestHost
+      - package: PartyNightProver
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(PNP_BUNDLE_PREFIX).testhost.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+  # The pause-check app and its UI test (scripts/test-swift-package.sh --device
+  # --pause-check): a proof is started, the app is sent home and brought back,
+  # and the app reports what the library said about the proof meanwhile.
+  PnpPauseCheck:
+    type: application
+    platform: iOS
+    sources:
+      - path: PauseCheck
+      - path: Artefacts
+        type: folder
+        buildPhase: resources
+        optional: true
+    dependencies:
+      - package: PartyNightProver
+    settings:
+      base:
+        # The identifier of the package tests' host: a free developer profile
+        # lets a phone hold three apps signed with it, and the check app takes
+        # the host's place instead of a slot of its own (the next run of the
+        # package's tests puts the host back).
+        PRODUCT_BUNDLE_IDENTIFIER: $(PNP_BUNDLE_PREFIX).testhost
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Pause check
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        # A check app, not the package: the Swift 5 mode keeps its sampling
+        # code short.
+        SWIFT_VERSION: "5.0"
+
+  PartyNightProverPauseUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: PauseCheckUITests
+    dependencies:
+      - target: PnpPauseCheck
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(PNP_BUNDLE_PREFIX).pausecheck.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+
+schemes:
+  PartyNightProverPauseCheck:
+    build:
+      targets:
+        PnpPauseCheck: all
+        PartyNightProverPauseUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - PartyNightProverPauseUITests
+  PartyNightProverDeviceTests:
+    build:
+      targets:
+        PnpTestHost: all
+        PartyNightProverDeviceTests: [test]
+    test:
+      config: Debug
+      targets:
+        - PartyNightProverDeviceTests

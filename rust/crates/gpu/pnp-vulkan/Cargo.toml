@@ -1,0 +1,86 @@
+[package]
+name = "pnp-vulkan"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "A Vulkan/SPIR-V backend for BLS12-381 G1 multi-scalar multiplication on a shared sorted-bucket kernel, with device transforms, numerator windows, a pipeline cache and a launch-time self-test; experimental on Android, chosen by the device probe"
+
+[features]
+default = []
+# Compile the deliberately-broken shader variants in `src/mutants.rs`. Off by
+# default: one mutant costs a recompile of all fourteen kernels, so the current
+# catalogue is 476 extra shader compiles. Measured from a cleared build
+# directory with an external glslc: 6 s pristine, 46 s with this on. That is
+# pure cost to anyone not running `tests/selftest_strength.rs`, so CI turns it
+# on and a build that only wants the backend does not.
+fault-variants = []
+# A second set of SPIR-V beside the shipped one: `-O` (spirv-opt) and the
+# int64 field variant (fp.glsl FP_VARIANT 1). Measured on a recent desktop
+# GPU: 185 ms against 487 for a 2^20 MSM, the same bytes. Chosen at run time
+# for a device with shaderInt64 that is not Apple's (MoltenVK: 155x slower pipeline
+# creation at -O, measured in build.rs), `PNP_VULKAN_PROFILE=default|fast`
+# overriding. Off by default because the blobs are 15x the size (about
+# 7 MB) and mobile GPUs are unmeasured; pnp-ffi turns it on for desktop
+# targets.
+fast-spirv = []
+# Deterministic host allocation failure after vkAllocateMemory, before binding,
+# and the streams' mutation switch `PNP_VULKAN_NO_STREAM` (tests/stream.rs,
+# tests/chunk_stream.rs). Off in every other build.
+fault-injection = []
+# `fold::set_for_test`, for the crate's own tests (turned on through its
+# dev-dependency on itself); not for a user of the crate.
+test-support = []
+# Build libshaderc from source in build.rs, for a machine with no `glslc`.
+# Tier 2 of three; see build.rs.
+build-shaderc = ["dep:shaderc"]
+
+[dependencies]
+pnp-accel.workspace = true
+pnp-caps.workspace = true
+pnp-domain.workspace = true
+# The transform and window policy, the flight and the CPU oracle both native
+# backends share.
+pnp-gpu-native.workspace = true
+midnight-curves.workspace = true
+ff.workspace = true
+group.workspace = true
+rayon = "1.10"
+# The self-test's fixed vector set is generated on the host at launch, and
+# digested so an embedded copy cannot silently disagree with the generator.
+rand.workspace = true
+rand_chacha.workspace = true
+sha2.workspace = true
+
+# Vulkan is reachable on Android and Linux through the system loader, on macOS
+# through statically-linked MoltenVK, and on Windows through the installed ICD.
+# It is not reachable on wasm, and `ash`'s loader does not build there, so the
+# dependency is gated to match the `#![cfg]` on the crate root.
+[target.'cfg(any(target_os = "android", target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
+ash = { version = "0.38", default-features = false, features = ["std", "loaded", "debug"] }
+
+# MoltenVK, statically linked, so Vulkan compute runs on a Mac with nothing
+# installed system-wide. macOS only — not `target_vendor = "apple"`: on iOS this
+# workspace uses pnp-metal, and putting MoltenVK there would be a second
+# translation layer in front of the same Metal device.
+[target.'cfg(target_os = "macos")'.dependencies]
+ash-molten = { version = "0.20", features = ["pre-built"] }
+
+[build-dependencies]
+shaderc = { version = "0.10", optional = true, features = [
+  "build-from-source",
+  "prefer-static-linking",
+] }
+
+[dev-dependencies]
+# The shared device checks of `tests/{ntt_flight,window}.rs`.
+pnp-gpu-native = { workspace = true, features = ["test-support"] }
+# The crate itself with its test levers (`tests/fold.rs`).
+pnp-vulkan = { path = ".", features = ["test-support"] }
+# For the sweep harness: distributions rather than point timings.
+pnp-metrics = { path = "../../host/pnp-metrics" }
+pnp-conformance = { path = "../../test/pnp-conformance", features = ["deployed"] }
+rand.workspace = true
+rand_chacha.workspace = true

@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>busy</title>
+<!-- The page of a visibility probe: one dedicated worker that spins, so the
+     page's renderer has one busy thread whose scheduling priority the probe
+     reads. -->
+<body>busy page
+<script type="module">
+  const worker = new Worker(new URL("./busy-worker.js", import.meta.url));
+  worker.onmessage = (e) => console.log(`PNP-BUSY ${JSON.stringify(e.data)}`);
+  worker.onerror = (e) => console.log(`PNP-BUSY ${JSON.stringify({ error: e.message ?? "worker error" })}`);
+</script>

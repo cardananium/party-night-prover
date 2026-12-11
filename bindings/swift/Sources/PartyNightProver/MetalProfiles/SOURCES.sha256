@@ -1,0 +1,10 @@
+# Per library: the SHA-256 of the shader source it was compiled from (its PNPMTL01
+# fingerprint), then the SHA-256 of the library itself. Target air64-apple-ios16.0.
+# compiler: Apple metal version 32023.922 (metalfe-32023.922.4); Xcode 27.2 (27B52); MetalToolchain build 27B47 (com.apple.dt.toolchain.Metal.32023.922.4)
+# Check: rust/crates/gpu/pnp-metal/tools/build_metallibs.py --check <this directory>;
+# reproduce with that compiler: build_metallibs.py --verify <this directory>
+afe9f08ef351b80194d117e873d4c49893087c33b3800862f00e8a97bfc73c09  e70c4878d0854eb4c9714ecded1f328208d2432a04d03fad18b7b42e275cf3e2  w4-s1-scan512.pnpmetallib
+89cd25ae2b8ae2546582c0a81765ea59874c69b2f1efc82d51e13e035c1c20e6  de51d898b62344fb3759c058f5db919bceef648c0669398394fc975d419b3be9  w4-s1-scan1024.pnpmetallib
+afa6c4bbd80581ae674669bc6cde4a37ebd455ebc05d62c41e35a4f61ea754aa  7e51b1d3848b6dd8c34af4d4cd21efdf7a159751ba3225a47ab74717c971f7b7  w8-s1-scan512.pnpmetallib
+9c13e84c176fb459d3dab3056e5afec139d54e3d6c5f85e55a1991953367209f  09b811bdd0fe642c6214652fc08ba276656e7a50ae18cfae63d95a19a10c6f86  w8-s1-scan1024.pnpmetallib
+eb4c2a8d40eb1452ea3231f8c991fa076527817a565411f921e0d32742bd1bd7  c1af3fcb91fd30423db1ee0d782b4644eb6a1cce193843772fa347773e4bd222  ntt.pnpmetallib

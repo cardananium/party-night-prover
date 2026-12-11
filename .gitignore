@@ -1,0 +1,71 @@
+/rust/target
+/rust/target-ios-ledger9
+/rust/target-android-ledger9
+# A vendored crate that is its own workspace root builds into a target
+# directory of its own, inside vendor/.
+vendor/*/target/
+**/*.rs.bk
+Cargo.lock.bak
+.DS_Store
+
+# Criterion output
+/rust/target/criterion
+
+# Profiling artefacts
+*.trace
+sample-*.txt
+
+# The Swift package: the xcframework scripts/build-xcframework.sh builds for local
+# development (Package.swift uses it when present) and its release archive, and
+# what SwiftPM and Xcode keep beside a package
+/bindings/swift/Pnp.xcframework
+/bindings/swift/Pnp.xcframework.zip
+/bindings/swift/Pnp.xcframework.zip.sha256
+/bindings/swift/DeviceTestHost/*.xcodeproj
+/bindings/swift/DeviceTestHost/Artefacts/
+/.build/
+/.swiftpm/
+/Package.resolved
+
+# iOS build artefacts — regenerate with scripts/build-rust.sh and xcodegen
+/ios/Pnp.xcframework
+/ios/*.xcodeproj
+/ios/DerivedData
+# Device builds, their pulled output, and the target directory of a nested tool
+/ios/DerivedData-device*
+/ios/device/out
+/ios/sweep/target
+
+# Browser build artefacts — regenerate with scripts/build-wasm.sh
+/rust/target-wasm
+/rust/target-wasm-threads
+/rust/target-wasm-tx
+/rust/target-wasm-o3
+/web/out
+# Copied into the extension bundle at build time, because MV3 forbids an
+# extension reaching outside its own directory.
+/web/ext/*.wasm
+/web/ext/pnp-loader.mjs
+/web/ext/sha256.mjs
+/web/ext/manifests.mjs
+/web/ext/pnp-ring.mjs
+/web/ext/gpu-agent.js
+/web/ext/pnp_gpu_agent.js
+/web/ext/pnp_gpu_agent_bg.wasm
+/web/ext/goldens.txt
+/web/ext/tx/
+/web/ext/tx.json
+# Written by e2e/browser/run-ext.mjs when PNP_KSWEEP is set; absent means the gate.
+/web/ext/k-sweep.json
+# Written by ci/linux-ceiling.sh: the results lines and the scratch.
+/ci/out/
+
+# Generated offline Metal profiles and wasm-bindgen clock snippets
+# (the GPU agent's own, with its module and glue, land in the ignored web/out)
+/ios/PnpHarness/MetalProfiles/*.pnpmetallib
+/web/ext/snippets/
+# A local `npm install binaryen` for scripts/wasm-opt.sh
+/web/node_modules/
+
+# rust-analyzer flycheck at the repo root (the workspace is rust/)
+/target/

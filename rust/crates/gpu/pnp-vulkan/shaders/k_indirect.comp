@@ -1,0 +1,18 @@
+#version 450
+#include "msm_common.glsl"
+
+// Write the sub-task dispatch's workgroup count from the GPU.
+//
+// The number of sub-tasks is only known after the scan of `ntask`, i.e. in the
+// middle of the MSM. Reading it back would split the MSM into two submissions
+// and a fence wait; `vkCmdDispatchIndirect` is core Vulkan 1.0 and lets the
+// whole thing stay one submission, which matters more on Android than here:
+// the GPU drivers there watch a submission's wall time.
+
+void main() {
+    if (pnp_gid() != 0u) return;
+    uint s = taskoff[pc.a];              // pc.a = M, taskoff[M] == total sub-tasks
+    indirect[0] = (s + pc.b - 1u) / pc.b; // pc.b = local size
+    indirect[1] = 1u;
+    indirect[2] = 1u;
+}

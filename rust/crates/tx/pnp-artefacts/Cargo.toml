@@ -1,0 +1,83 @@
+[package]
+name = "pnp-artefacts"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The network's artefact manifest with a pinned SHA-256 per file, a resuming fetcher into the cache, the resolver over it, and the key index installed beside the proving key"
+
+[dependencies]
+# The seam upstream resolves key material through: `Resolver`, `KeyLocation`,
+# `ProvingKeyMaterial`. `=`-pinned to the deployed ledger line, as every
+# crate on the 0.7 side of this workspace is (rust/Cargo.toml).
+midnight-transient-crypto = "=2.2.0"
+# `IrSource`, the relation inside a `.prover` artefact: the key index install
+# checks the key's embedded relation against the `.bzkir` byte for byte and
+# lowers it for the column shape.
+midnight-zkir = "=2.2.0"
+midnight-serialize = "=1.2.1"
+midnight-zk-stdlib-v1.workspace = true
+midnight-proofs-v1 = { workspace = true, features = ["circuit-params", "committed-instances"] }
+midnight-curves-v1.workspace = true
+# The paged install: `install_pk`, `read_head`,
+# `index_digest`, and the store the index lives in.
+pnp-keygen.workspace = true
+pnp-store.workspace = true
+# `cache_dir()`: the proof server's cache directory, one definition.
+pnp-zk-params = { path = "../pnp-zk-params" }
+sha2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+flate2 = "1"
+# The HTTP client is the one the workspace already links: `reqwest 0.12` is
+# an unconditional dependency of midnight-base-crypto 1.0.0
+# (src/data_provider.rs, the proof server's own fetcher), so every build that
+# resolves a deployed key already carries it, with exactly these features
+# and tokio `rt` + `net` + `time` beside it (`cargo tree -e features -i
+# reqwest`). ureq would have been a second client; there is no blocking
+# feature here because it would recompile reqwest for the mobile static
+# library — the fetcher bridges the async client through one thread and a
+# current-thread runtime of its own instead (`source.rs`).
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "stream"] }
+tokio = { version = "1", features = ["rt"] }
+futures = "0.3"
+bytes = "1"
+
+# iOS: the server's certificate goes to the system's trust evaluation
+# (`source.rs`, `platform_tls`) — rustls-native-certs finds no roots there.
+# Both crates are in the lock already (rustls under reqwest, the verifier
+# under reqwest 0.13 of the ledger 9 line), and rustls takes no feature
+# reqwest does not already turn on.
+[target.'cfg(all(target_vendor = "apple", not(target_os = "macos")))'.dependencies]
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
+rustls-platform-verifier = "0.7"
+
+# Android: the roots are the system's CA certificates, read from the
+# directories Android keeps them in (`source.rs`, `platform_tls`) —
+# rustls-native-certs finds none there either: its openssl-probe looks at
+# OpenSSL's paths and Termux's, never at /system/etc/security/cacerts or the
+# Conscrypt module's /apex/com.android.conscrypt/cacerts. rustls is the one
+# under reqwest, with the iOS arm's features; libc for getuid (the user whose
+# switched-off CAs are left out). Both are in the Android link already.
+[target.'cfg(target_os = "android")'.dependencies]
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
+libc = "0.2"
+
+[dev-dependencies]
+# The compatibility pin: an index this crate installs is the index
+# `pnp_context_prepare` reopens (`index_reused = 1`), and the deployed
+# dust/spend proof through that context is its golden. The rlib of the FFI,
+# lib name `pnp`; a dev-dependency only, so the FFI stays free to depend on
+# this crate.
+pnp-ffi = { path = "../../host/pnp-ffi" }
+pnp-workload = { workspace = true, features = ["deployed"] }
+pollster = "0.4"
+tempfile = "3"
+# The Android root reader's and client configuration's tests on the host
+# (`source.rs`): the root store, the PEM reader and the ring provider (ring
+# is in the host tree already).
+rustls = { version = "0.23", default-features = false, features = ["std", "ring"] }
+# The `ExternalResolver` shape check: our alias assigned to the ledger's.
+midnight-ledger = "=8.1.3"

@@ -1,0 +1,32 @@
+#version 450
+#include "msm_common.glsl"
+
+// Montgomery-multiply throughput: CHAINS independent dependent-chains per
+// thread, `iters` long, so the measurement is arithmetic and not memory.
+// Total modmuls = grid x CHAINS x iters.
+//
+// A rate without a grid size is not a measurement — the same kernel runs at
+// wildly different rates at 4 096 threads and at saturation — so the host
+// prints both and sweeps the grid.
+
+#define CHAINS 4
+
+void main() {
+    uint gid = pnp_gid();
+    uint ntbl = pc.b;
+    Fp x[CHAINS], y[CHAINS];
+    for (int c = 0; c < CHAINS; c++) {
+        uint ia = (gid + uint(c) * 257u) % ntbl;
+        uint ib = (gid * 3u + uint(c) * 71u + 11u) % ntbl;
+        for (int k = 0; k < NL; k++) x[c].l[k] = scalars[ia * 12u + uint(k)];
+        for (int k = 0; k < NL; k++) y[c].l[k] = bases[ib * 12u + uint(k)];
+    }
+    for (uint it = 0; it < pc.a; it++) {
+        for (int c = 0; c < CHAINS; c++) x[c] = mont_mul(x[c], y[c]);
+    }
+    uint acc = 0u;
+    for (int c = 0; c < CHAINS; c++) {
+        for (int k = 0; k < NL; k++) acc ^= x[c].l[k];
+    }
+    if (gid < pc.n) outp[gid] = acc;
+}

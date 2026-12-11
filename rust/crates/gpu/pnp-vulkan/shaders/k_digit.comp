@@ -1,0 +1,17 @@
+#version 450
+#include "msm_common.glsl"
+
+// Differential harness for the recoding: out[w * n + i] = (|d| << 1) | sign.
+// Checked against an independent Rust implementation, because a recoding that
+// is wrong only in the top window produces a wrong proof, not a slow one.
+
+void main() {
+    uint gid = pnp_gid();
+    uint total = pc.n * NWINDOWS;
+    if (gid >= total) return;
+    uint i = gid % pc.n;
+    uint w = gid / pc.n;
+    uint mag, neg;
+    get_digit(i * 8u, w, mag, neg);
+    outp[gid] = (mag << 1) | neg;
+}

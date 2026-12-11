@@ -1,0 +1,158 @@
+[package]
+name = "pnp-wasm"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The browser host: one wasm32 module that proves transactions of both ledger epochs over OPFS, measures its own linear memory, journals its intent before each attempt and answers admission and estimates"
+
+[lib]
+# The cdylib target is consumed only by scripts/build-wasm.sh (wasm32); a native
+# `cargo build --workspace` links it through fat LTO for nothing — build with
+# --bins --benches --examples, or the script.
+# `cdylib` is the shipping form — that is the `.wasm` a page, a worker or an
+# MV3 offscreen document instantiates. `rlib` is why this crate is a workspace
+# member: it lets the host logic (the journal-before-attempt sequence, the
+# digest, the plan) be unit-tested on THIS machine, where there is a test
+# runner, instead of only on a target that has none.
+#
+# The rlib has a cost at the link: with it among the crate types cargo does
+# not apply the profile's fat LTO to the cdylib of a `cargo build`, so
+# scripts/build-wasm.sh builds the module with `cargo rustc --lib --crate-type
+# cdylib` — the only form that gets LTO (same file, same exports).
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["track-alloc", "tx"]
+# The sealed scratch's cipher on simd128 (`pnp-store/seal-simd`): the same
+# bytes at 2.8x the rate, in a module that needs WebAssembly SIMD to
+# validate. scripts/build-wasm.sh builds every module twice — with it as
+# `…_simd.wasm`, without it under the plain name — and the loader's
+# `pickModule` loads the one the engine supports.
+seal-simd = ["pnp-store/seal-simd"]
+# Install `pnp_metrics::wasm::Tracking` as the global allocator.
+#
+# A feature and not an unconditional item, because this repo's rule is that the
+# BINARY installs the allocator — `pnp-alloc` offers `Mmap` and installs
+# nothing. This crate is the browser's final artefact, so here the binary and
+# the library are the same crate; the feature is what keeps that from leaking
+# into anyone who links this as an `rlib`.
+#
+# Without it `pnp_metrics::wasm::live_bytes()` and `peak_live_bytes()` return
+# `None` — honestly, since nothing is counting — and `pnp_metrics_selftest()`
+# reports bit 2. Priced by building the variant without it: see web/README.md.
+track-alloc = []
+# The transaction on this host —
+# `pnpw_prove_tx` and its companions over `pnp_tx::Prover` on `OpfsHost`.
+# ON by default: one module (`pnp_wasm.wasm`, and the threads
+# build) carries the transaction exports.
+# The feature stays a name so `--features tx` is a no-op
+# and `progress.rs`'s gate reads the same; it links the deployed ledger
+# (midnight-ledger 8.1.3, midnight-zkir, the 0.7 line) into the module. The
+# ABI does not move: no `pnpw_host` import is added — the ledger's imports
+# are wasm-bindgen placeholders the loader stubs by name-agnostic
+# enumeration, and nothing on the walk calls them.
+tx = []
+# The stand: everything the conformance gates, the measurement harnesses and
+# the tests need beside the product and nothing a wallet does. Off, the module
+# carries the transaction prover (`pnpw_prove_tx`, `pnpw_check_tx`,
+# `pnpw_estimate_tx` and the key, GPU, journal and admission exports around
+# them); on, it also carries the golden, synthetic and production-shaped
+# circuits (`pnpw_prove`, `pnpw_synthetic_*`, `pnpw_real_*`, the paged prover
+# over a key handle, the prepared keys and the SRS cache), the seeded
+# transaction entry points, and the A/B and diagnostic switches. Those
+# circuits come from `pnp-conformance` and `pnp-workload`, which are linked
+# only under it. `scripts/build-wasm.sh stand` and `stand-threads` build it under
+# distinct file names.
+stand = ["dep:pnp-conformance", "dep:pnp-workload"]
+
+[dependencies]
+pnp-prover.workspace = true
+pnp-keygen.workspace = true
+# The gate itself (`stand` only). `proof_bytes` here is the SAME function the
+# committed goldens were recorded through, which is what makes "the browser
+# reproduces `goldens/proofs.txt`" a byte-identity claim rather than a
+# similar-looking number. Reimplementing the seed derivation locally would have
+# made the two free to drift.
+pnp-conformance = { workspace = true, optional = true }
+pnp-accel.workspace = true
+# The typed curve, directly. `pnp-accel`'s adapter macro keeps its `use` of the
+# curve private, so a caller that names `Fq` or `G1Affine` in its own signatures
+# — as the GPU bridge backend must — depends on the same crate the adapter was
+# generated from. `pnp-webgpu` does the same for the same reason.
+midnight-curves.workspace = true
+# For `plonk::set_class_major` only: the quotient path is a decision this module
+# applies before its first key is generated, and on wasm there is no environment
+# to set it through.
+midnight-proofs.workspace = true
+pnp-metrics.workspace = true
+pnp-web.workspace = true
+pnp-caps.workspace = true
+# The narrow control circuit, where `k` is a parameter rather than a consequence
+# of the witness size, and the production-shaped SHA-256 circuit (`stand` only).
+# Default features only — `deployed` would pull the whole zkir stack and the 0.7
+# line into a browser bundle for a circuit that does not use either.
+pnp-workload = { workspace = true, optional = true }
+# For `fft_blocked` and its `Blocks` trait: the out-of-core transform.
+pnp-domain.workspace = true
+# For `MidnightCircuit`, which `read_pk` needs as the circuit type.
+midnight-zk-stdlib.workspace = true
+rand_chacha.workspace = true
+# The paged prover on this host. `pnp-store` for
+# the `Blob` the OPFS handle implements and the `Store` the key index and the
+# scratch live in; `blake2b_simd` for the transcript the paged proof is
+# finalised through (the same `CircuitTranscript<Blake2bState>` as
+# `pnp_workload::dynamic::prove`); `rand` for the seeded witness of the
+# production-shaped proof, drawn as `dynamic::prove` draws it.
+pnp-store.workspace = true
+blake2b_simd.workspace = true
+rand.workspace = true
+pnp-policy.workspace = true
+# The admission answer for the browser: the circuit's shape from a few KiB of
+# its key, and what is missing if the host cannot prove it.
+pnp-admit.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+# The prover every host is thin
+# over (`pnp_tx::Prover` on this module's `OpfsHost`, src/tx.rs), the keys
+# framing every host shares, and the IR the deployed key install decodes.
+pnp-tx.workspace = true
+pnp-tx-v9.workspace = true
+pnp-tx-host.workspace = true
+midnight-zkir = "=2.2.0"
+midnight-serialize = "=1.2.1"
+# For `threads`: the global pool is built HERE, with a spawn handler that routes
+# every thread to a Web Worker through one host import. The prover, the domain
+# and the MSM seam all already parallelise through rayon; this crate only gives
+# rayon a way to spawn on a host with no `std::thread::spawn`.
+rayon = "1.10"
+# The field trait for the transform twist's tables (`gpu::twist_tables`);
+# already a dependency of midnight-curves, so nothing new is built.
+ff.workspace = true
+
+[dev-dependencies]
+pnp-ledger9-fixtures = { path = "../../test/pnp-ledger9-fixtures" }
+# The stand tests' ledger 8 transaction fixture: the fixture cache's.
+pnp-fixtures.workspace = true
+group.workspace = true
+rand.workspace = true
+rand_chacha.workspace = true
+
+# New ledger9 dependencies use getrandom 0.4; explicitly opt into the browser CSPRNG.
+[target.'cfg(target_arch = "wasm32")'.dependencies.getrandom-v4]
+package = "getrandom"
+version = "0.4"
+features = ["wasm_js"]
+
+# These two drive the golden and production-shaped circuits, which exist only in
+# a `stand` build; the other integration tests are the product's.
+[[test]]
+name = "msm_flight_proof"
+required-features = ["stand"]
+
+[[test]]
+name = "product_streams_peak"
+required-features = ["stand"]

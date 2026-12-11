@@ -1,0 +1,70 @@
+#version 450
+
+// The kernel the startup self-test runs on the actual device.
+//
+// One thread per vector. Every vector produces six results, laid out
+// contiguously so the host can compare one flat u32 array against one flat
+// expected array and name the failing operation from the offset alone:
+//
+//   words   0..12    mont_mul(a, b)
+//   words  12..24    fp_add(a, b)
+//   words  24..36    fp_sub(a, b)
+//   words  36..72    p1_add(P, Q)
+//   words  72..108   p1_dbl(P)
+//   words 108..144   p1_add_affine(P, A)
+//
+// 144 words per vector. Deliberately one dispatch: the whole point of the
+// self-test is that it is cheap enough to run at every launch, and on a mobile
+// driver a dispatch is the unit of cost.
+
+#include "fp.glsl"
+#include "curve.glsl"
+
+layout(local_size_x_id = 0) in;
+
+layout(set = 0, binding = 0) readonly  buffer FieldIn  { uint field_in[];  };
+layout(set = 0, binding = 1) readonly  buffer PointIn  { uint point_in[];  };
+layout(set = 0, binding = 2) readonly  buffer AffineIn { uint affine_in[]; };
+layout(set = 0, binding = 3) writeonly buffer Out      { uint results[];   };
+
+layout(push_constant) uniform Push { uint n; } pc;
+
+#define VEC_WORDS 144u
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    if (gid >= pc.n) return;
+
+    // field_in holds two Fp per vector: a at 2*gid, b at 2*gid + 1.
+    Fp a, b;
+    FP_LOAD(field_in, 2u * gid, a);
+    FP_LOAD(field_in, 2u * gid + 1u, b);
+
+    // point_in holds two P1 per vector: P at 2*gid, Q at 2*gid + 1.
+    P1 P, Q;
+    P1_LOAD(point_in, 2u * gid, P);
+    P1_LOAD(point_in, 2u * gid + 1u, Q);
+
+    P1A A;
+    P1A_LOAD(affine_in, gid, A);
+
+    uint base = gid * VEC_WORDS;
+
+    Fp m = mont_mul(a, b);
+    LIMB_UNROLL for (int k = 0; k < NL; k++) results[base + uint(k)] = m.l[k];
+
+    Fp s = fp_add(a, b);
+    LIMB_UNROLL for (int k = 0; k < NL; k++) results[base + 12u + uint(k)] = s.l[k];
+
+    Fp d = fp_sub(a, b);
+    LIMB_UNROLL for (int k = 0; k < NL; k++) results[base + 24u + uint(k)] = d.l[k];
+
+    P1 pa = p1_add(P, Q);
+    P1_STORE(results, (base + 36u) / 36u, pa);
+
+    P1 pd = p1_dbl(P);
+    P1_STORE(results, (base + 72u) / 36u, pd);
+
+    P1 pm = p1_add_affine(P, A);
+    P1_STORE(results, (base + 108u) / 36u, pm);
+}

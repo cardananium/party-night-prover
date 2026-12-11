@@ -1,0 +1,25 @@
+[package]
+name = "pnp-dual"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Integration tests and the dual-prove binary that run both prover lines, 0.7 and 0.8, in one process from one relation source over one MSM backend slot"
+
+[dependencies]
+pnp-relation.workspace = true
+pnp-accel = { workspace = true, features = ["curves-v1", "curves-v2"] }
+pnp-accel-core.workspace = true
+midnight-proofs.workspace = true
+midnight-proofs-v1.workspace = true
+midnight-curves.workspace = true
+midnight-curves-v1.workspace = true
+sha2.workspace = true
+rand.workspace = true
+rand_chacha.workspace = true
+
+[[bin]]
+name = "dual-prove"
+path = "src/bin/dual-prove.rs"

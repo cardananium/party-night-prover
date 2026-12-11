@@ -1,0 +1,48 @@
+#version 450
+#include "msm_common.glsl"
+
+// A specialization constant of the pipeline: 1 sums in XYZZ coordinates
+// (madd-2008-s), 0 in Jacobian ones (madd-2007-bl), for a paired timing.
+layout(constant_id = 4) const uint XYZZ = 1u;
+
+// Accumulate one sub-task: a contiguous run of at most `cap` points, all of
+// which belong to the same bucket.
+//
+// Every bucket has a single owner per sub-task and every sub-task has a private
+// output slot, so there is no atomic on a point anywhere and no shared-memory
+// bucket array. That last part is not an aesthetic choice: on many mobile GPUs
+// "threadgroup memory" is backed by cache and DRAM rather than a real
+// scratchpad, so a design that parks buckets in shared memory does not transfer
+// off desktop.
+
+void main() {
+    uint s = pnp_gid();
+    uint M = pc.a;
+    if (s >= taskoff[M]) return;
+
+    // Largest b with taskoff[b] <= s. Empty buckets have taskoff[b] ==
+    // taskoff[b+1] and are skipped over by taking the largest index.
+    uint lo = 0u, hi = M;
+    while (hi - lo > 1u) {
+        uint mid = (lo + hi) >> 1;
+        if (taskoff[mid] <= s) lo = mid; else hi = mid;
+    }
+    uint b = lo;
+    uint j = s - taskoff[b];
+
+    uint cap = pc.b;
+    uint start = offs[b] + j * cap;
+    uint end = min(offs[b] + counts[b], start + cap);
+
+    P1 acc = p1_zero();
+    P1X accx = p1x_zero();
+    for (uint k = start; k < end; k++) {
+        uint e = sorted[k];
+        P1A q = load_base(e >> 1);
+        if ((e & 1u) != 0u) q.y = fp_neg(q.y);
+        if (XYZZ != 0u) accx = p1x_add_affine(accx, q);
+        else acc = p1_add_affine(acc, q);
+    }
+    if (XYZZ != 0u) store_part(s, p1x_to_p1(accx));
+    else store_part(s, acc);
+}

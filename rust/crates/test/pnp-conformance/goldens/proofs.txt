@@ -1,0 +1,7 @@
+# Proof hashes: hex SHA-256 of the transcript, from a seeded setup and
+# a seeded prover RNG. Regenerate with PNP_UPDATE_GOLDEN=1 and explain
+# the change in the commit — see tests/goldens.rs.
+#
+# witness_bytes  seed  sha256
+24 7 0ab3ea2baee406ee8431b94812bb4594e1615c060e7980a09855b219ec90b4fc
+128 7 e1f1cc78dd5b919f03a5ab9d49f25eff5dda6af8574d8691a3ca4e65a5e9736f

@@ -1,0 +1,30 @@
+{
+  "browser": {
+    "context": "extension-service-worker",
+    "cross_origin_isolated": false,
+    "shared_array_buffer": true,
+    "worker_constructor": false,
+    "hardware_concurrency": 16,
+    "device_memory_gib": 32,
+    "measured_grow_limit": null,
+    "declared_memory_max": null,
+    "linear_memory_bytes": 1114112,
+    "spill": "opfs-async",
+    "scheduled_kill": {
+      "idle_timeout_ms": 30000,
+      "hard_lifetime_ms": null,
+      "resettable_from_inside": true,
+      "note": "Chrome MV3 documented 30 s idle timeout; resets on extension API events. Documented, not measured."
+    },
+    "can_reinstantiate": true
+  },
+  "gpu": "web-gpu",
+  "gpu_limits": {
+    "max_buffer_bytes": 4294967292,
+    "max_storage_binding_bytes": 4294967292,
+    "max_workgroup_storage_bytes": 32768,
+    "max_invocations_per_workgroup": 1024,
+    "free": null,
+    "unified_memory": null
+  }
+}

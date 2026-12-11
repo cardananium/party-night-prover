@@ -1,0 +1,15 @@
+# Proof hashes for the 0.7.1 line — midnight-proofs 0.7.1 / curves 0.2.0 /
+# circuits 6.1.0 / zk-stdlib 1.1.0, the stack ledger-8.1.0 resolves and the
+# deployed network verifies. Produced by pnp-relation::v1, which compiles the
+# SAME relation source as the 0.8 line.
+#
+# These are NOT the network's bytes. Upstream is nondeterministic run to run
+# without our patches, so no canonical proof exists to match; what a line here
+# asserts is that our 0.7 prover repeats itself byte for byte. Acceptance is
+# asserted separately, by tests/validity.rs, against 0.7's own verifier.
+#
+# Regenerate with PNP_UPDATE_GOLDEN=1 and explain the change in the commit.
+#
+# witness_bytes  seed  sha256
+24 7 f26db5dd5f69a1a17e137bcae0d09020ab59d06885ea39e1e7b0f50248db1409
+128 7 5629e64ef0c2dcef9927b5bf41703717eab7cb72cdacabdcbf6b25ff65ee23ea

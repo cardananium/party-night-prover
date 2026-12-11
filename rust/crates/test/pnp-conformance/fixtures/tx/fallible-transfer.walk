@@ -1,0 +1,10 @@
+# fallible-transfer: midnight-ledger 8.1.0's Transaction::prove walk over fixtures/tx/fallible-transfer.unproven, root StdRng::seed_from_u64(42).
+# kind index location split_path binding k probe
+#   split_path: split indices from the root (child i of child j = "j.i"); the leaf's StdRng is StdRng::from_rng along it
+#   binding: overwrite = the ledger passed Some(binding_input) to prove; keep = None
+#   probe: the first u64 the leaf's stream yields, before the prover draws (prove lines only)
+prove 0 midnight/dust/spend 1.0.0.0 overwrite k=13 933676223f9696bf
+prove 1 midnight/zswap/spend 2.0 keep k=15 7fddac2b0828ab86
+prove 2 midnight/zswap/output 2.1 keep k=14 9ae9d8d460a669ab
+prove 3 midnight/zswap/spend 0.0 keep k=15 851ca4cb89ae6286
+prove 4 midnight/zswap/output 0.1 keep k=14 7a65f3afe8aafc95

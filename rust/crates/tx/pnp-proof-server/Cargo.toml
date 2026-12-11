@@ -1,0 +1,67 @@
+[package]
+name = "pnp-proof-server"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "An HTTP server that answers like midnightntwrk/proof-server 9.0.2 (ledger 9: ZKIR V2 and V3) or 8.1.x (ledger 8), with the same routes and bodies, over the in-process prover"
+
+[dependencies]
+pnp-tx.workspace = true
+# Ledger 9 (proof-server 9.0.x): the walk and the circuits, with each proof
+# dispatched to the 0.7 or the 0.8 line by its IR.
+pnp-tx-v9 = { path = "../pnp-tx-v9" }
+# The ledger 8 line, `=`-pinned as everywhere in this workspace.
+# `proving` + `test-utilities` bring the ledger's own in-process
+# `LocalProvingProvider` (the fallback backend, and what the transaction
+# goldens are cut from) and its `ProofServerProvider` (the client the shim
+# is held to, in tests and in `pin-wire`).
+midnight-ledger = { version = "=8.1.3", features = ["proving", "test-utilities"] }
+midnight-transient-crypto = "=2.2.0"
+midnight-base-crypto = "=1.1.1"
+midnight-zkir = "=2.2.0"
+midnight-zswap = "=8.1.3"
+midnight-onchain-runtime = "=3.1.2"
+# The ledger 9 line, as proof-server 9.0.2 locks it. `proving` +
+# `test-utilities` bring its own `ProofServerProvider` (the client the shim is
+# held to, in tests and in `pin-wire`) and the `Resolver` over the key cache.
+midnight-ledger-v9 = { workspace = true, features = ["proving", "test-utilities"] }
+midnight-zswap-v9 = { package = "midnight-zswap", version = "=9.0.1" }
+midnight-transient-crypto-v3.workspace = true
+midnight-storage-v3 = { package = "midnight-storage", version = "=3.1.0" }
+midnight-storage = "2.0"
+midnight-coin-structure = "2.0"
+midnight-serialize = "1.1.0"
+# HTTP: hyper 1 over tokio, both already in Cargo.lock through the ledger.
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+bytes = "1"
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "net", "macros", "sync", "time"] }
+futures = "0.3"
+# The client side: `pin-wire` and the gates talk to the container and to the shim.
+reqwest = { version = "0.13", features = ["blocking"] }
+anyhow = "1"
+rand.workspace = true
+sha2.workspace = true
+# The transaction fixtures: the unproven bytes, the state each one
+# applies to, and the external key material (`pnp_workload::tx`).
+pnp-workload = { workspace = true, features = ["tx"] }
+# The ledger 9 transaction fixtures (and the `count` ZKIR 3 contract's keys).
+pnp-ledger9-fixtures = { path = "../../test/pnp-ledger9-fixtures" }
+# Where the recorded exchanges live (`pin-wire --out`'s default, the gates'
+# reads): the fixture cache, never the repository.
+pnp-fixtures.workspace = true
+
+[dev-dependencies]
+midnight-coin-structure-v3 = { package = "midnight-coin-structure", version = "=3.0.1" }
+
+[[bin]]
+name = "pnp-proof-server"
+path = "src/main.rs"
+
+[[bin]]
+name = "pin-wire"
+path = "src/bin/pin-wire/main.rs"

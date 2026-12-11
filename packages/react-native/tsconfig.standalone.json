@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": { "react-native": ["types/react-native-stub.d.ts"] }
+  },
+  "include": ["src", "types"]
+}

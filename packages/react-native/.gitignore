@@ -1,0 +1,19 @@
+# Build outputs, never committed (packages/.gitignore has the same rule for
+# assets/ and the xcframework): `npm run build:android` writes the checksum of
+# the prover-android AAR it built (the tarball's statement of which release
+# AAR the Gradle module downloads), a release writes the checksum of its
+# Pnp.xcframework.zip (the podspec's statement), ios/build-rust.sh or the
+# podspec puts the xcframework in ios/ (the podspec marks one it verified).
+# A stale binary or checksum in git is a byte-identity claim nobody checked.
+android/prover-android.aar.sha256
+ios/Pnp.xcframework.zip.sha256
+ios/.Pnp.xcframework.verified
+# Where the libraries went before the AAR (android/build-rust.sh, removed);
+# nothing writes it now, and a checkout that still has one must not commit it.
+android/prebuilt/
+android/build/
+android/.cxx/
+ios/Pnp.xcframework/
+node_modules/
+dist/
+*.tgz

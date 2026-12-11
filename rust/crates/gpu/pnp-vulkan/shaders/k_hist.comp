@@ -1,0 +1,31 @@
+#version 450
+#include "msm_common.glsl"
+
+// Pass 1 of the sort: count how many (point, window) pairs land in each bucket.
+//
+// Thread gid handles point gid % n of window gid / n, so neighbouring threads
+// read neighbouring scalars. `atomicAdd` here is on a 32-bit counter, which is
+// core Vulkan and contended only in proportion to the histogram's skew — the
+// thing the Metal kernel could not afford was an atomic on a 144-byte point,
+// and there is none anywhere in this design.
+
+void main() {
+    uint gid = pnp_gid();
+    // pc.c is the batch size: 1 for a single MSM, B for a fused one. The pair
+    // space gains a job dimension and the bucket index gains a job stride, so B
+    // independent MSMs share one sort, one scan and one accumulate pass. The
+    // bases are SHARED across the batch, which is why the sorted-pair payload
+    // is still just the within-job point index.
+    uint nb = max(pc.c, 1u);
+    uint per_job = pc.n * NWINDOWS;
+    uint total = per_job * nb;
+    if (gid >= total) return;
+    uint e = gid / per_job;
+    uint r = gid - e * per_job;
+    uint i = r % pc.n;
+    uint w = r / pc.n;
+    uint mag, neg;
+    get_digit((e * pc.n + i) * 8u, w, mag, neg);
+    if (mag == 0u) return;
+    atomicAdd(counts[e * (NWINDOWS * NBUCKETS) + w * NBUCKETS + (mag - 1u)], 1u);
+}

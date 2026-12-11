@@ -1,0 +1,92 @@
+[package]
+name = "pnp-webgpu"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "A WGSL backend for the browser's WebGPU: BLS12-381 G1 multi-scalar multiplication on 16-bit Montgomery limbs and shared sorted buckets, with device transforms and numerator windows, in one source that compiles natively and to wasm32"
+
+[features]
+default = []
+# Rebuild `blst` without its assembly, which is what it compiles to on `wasm32`.
+# Turning this on changes the WHOLE build's blst, so it is a separate run of
+# `examples/webgpu_vs_blst.rs` and not a row in the same table. It is the only
+# way to measure the browser's real baseline on a machine that is not a browser
+# — and the repo's own measurement says that is a legitimate substitution:
+# the same portable C is 9 197 cpu-ms on arm64 and 9 180 in wasm.
+portable-blst = ["dep:blst"]
+
+# Injected shader faults, so the launch self-test's strength is measured rather
+# than argued from the Vulkan sibling's. Off by default: it puts a substitution
+# hook in the shader assembler, which has no business in a shipping build.
+fault-variants = []
+# `PNP_WEBGPU_UPTO`: the MSM's recording stopped after a named stage, so an
+# example can difference the medians. The answer is a truncated, wrong MSM,
+# which has no business in a shipping build either.
+fault-injection = []
+
+[dependencies]
+pnp-accel.workspace = true
+midnight-curves.workspace = true
+ff.workspace = true
+group.workspace = true
+# The self-test's fixed vector set is generated on the host at launch and
+# digested, so an embedded copy cannot silently disagree with the generator.
+rand.workspace = true
+rand_chacha.workspace = true
+sha2.workspace = true
+# Optional and only for `portable-blst`: naming blst directly is what lets a
+# feature reach through to it. Cargo unifies this with the version
+# midnight-curves uses, which is the point — the whole build changes, including
+# the baseline being measured against.
+blst = { version = "0.3", features = ["portable"], optional = true }
+# `wgpu`'s buffer mapping is a callback; this turns it into a future. On both
+# targets, because the async API exists on both — natively it is what
+# `pollster::block_on` drives, and having one async core rather than two is the
+# whole reason the browser path is not a separate implementation.
+futures-intrusive = { version = "0.5", default-features = false, features = ["std"] }
+
+# One dependency, on every target. That is the point: wgpu is the only crate in
+# this workspace that reaches a GPU from `wasm32-unknown-unknown`, where it is a
+# shim over the page's own `navigator.gpu` rather than a driver of its own.
+#
+# `default-features = false` and an explicit backend list, because the default
+# pulls in `webgl`, `angle`, `dx12` and a spirv passthrough this crate never
+# uses, and every one of them is bytes in an extension bundle.
+wgpu = { version = "30", default-features = false, features = [
+  "wgsl",
+  "webgpu",
+  "metal",
+  "vulkan",
+  "dx12",
+] }
+
+# Native only: the one place `async` is turned back into a blocking call. In a
+# browser this would deadlock, which is why it is gated rather than merely
+# unused there. See the crate docs.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+pollster = "0.4"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+# The memory probe's one task turn (`next_task`): a zero setTimeout, awaited.
+js-sys = "0.3"
+wasm-bindgen-futures = "0.4"
+
+
+[dev-dependencies]
+# The transform's generated WGSL, parsed and validated without a device (shaders.rs tests).
+naga = { version = "30", features = ["wgsl-in"] }
+pnp-domain = { path = "../../prover/pnp-domain" }
+rayon = "1"
+# For the sweep harness: distributions rather than point timings.
+pnp-metrics = { path = "../../host/pnp-metrics" }
+pnp-conformance = { path = "../../test/pnp-conformance", features = ["deployed"] }
+rand.workspace = true
+rand_chacha.workspace = true
+pollster = "0.4"
+
+# Differences the medians of MSMs truncated after each stage (`PNP_WEBGPU_UPTO`,
+# read only under `fault-injection`).

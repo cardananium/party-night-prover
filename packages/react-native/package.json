@@ -1,0 +1,89 @@
+{
+  "name": "@cardananium/prover-react-native",
+  "version": "0.1.0",
+  "description": "The prover on a phone: a TurboModule over the pnp.h C ABI, iOS through Pnp.xcframework and Android through libpnp.so.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cardananium/party-night-prover.git",
+    "directory": "packages/react-native"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "testing": [
+        "dist/testing.d.ts"
+      ]
+    }
+  },
+  "type": "module",
+  "files": [
+    "dist",
+    "testing",
+    "src",
+    "cpp",
+    "ios/*.h",
+    "ios/*.mm",
+    "ios/build-rust.sh",
+    "ios/pnp-prebuilt.rb",
+    "ios/pnp-source.rb",
+    "ios/pnp-source-build.sh",
+    "ios/Pnp.xcframework.zip.sha256",
+    "android/build.gradle",
+    "android/gradle.properties",
+    "android/CMakeLists.txt",
+    "android/src",
+    "android/prover-android.aar.sha256",
+    "PartyNightProver.podspec",
+    "react-native.config.cjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck:standalone": "tsc -p tsconfig.standalone.json",
+    "test:standalone": "tsc -p tsconfig.standalone.json --noEmit false && node --import ./test/register.mjs --test test/surface.test.mjs test/tx.test.mjs test/no-dirs.test.mjs",
+    "test": "npm run build && node --import ./test/register.mjs --test test/surface.test.mjs test/tx.test.mjs test/no-dirs.test.mjs",
+    "build:android": "../../bindings/android/gradlew -p ../../bindings/android assembleRelease -Ppnp.version=$npm_package_version && ../../scripts/ci/write-aar-checksum.sh ../../bindings/android/prover-android/build/outputs/pnp/release/prover-android-$npm_package_version.aar",
+    "build:ios": "ios/build-rust.sh",
+    "smoke:android": "node ../scripts/android-smoke.mjs",
+    "smoke:android-example": "../scripts/android-example.sh",
+    "smoke:ios": "../scripts/ios-example.sh",
+    "prepack": "node ../scripts/check-prebuilt.mjs",
+    "pack:src": "node ../scripts/pack-react-native-src.mjs",
+    "test:codec": "../scripts/cpp-codec-test.sh",
+    "test:cpp": "../scripts/cpp-build-test.sh",
+    "test:key-store": "bash ../scripts/cpp-key-store-test.sh"
+  },
+  "peerDependencies": {
+    "react": "*",
+    "react-native": ">=0.76"
+  },
+  "codegenConfig": {
+    "name": "RNPartyNightProverSpec",
+    "type": "modules",
+    "jsSrcsDir": "src/spec",
+    "android": {
+      "javaPackageName": "com.cardananium.prover"
+    }
+  },
+  "dependencies": {
+    "@cardananium/prover-core": "^0.1.0"
+  }
+}

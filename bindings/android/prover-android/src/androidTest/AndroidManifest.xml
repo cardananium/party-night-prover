@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- An activity for the test of the pause in the background through the process lifecycle. -->
+        <activity android:name="com.cardananium.prover.TestActivity" android:exported="true" />
+    </application>
+</manifest>

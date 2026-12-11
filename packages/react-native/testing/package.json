@@ -1,0 +1,6 @@
+{
+  "//": "For a bundler that does not read the package's `exports`: `@cardananium/prover-react-native/testing` resolves here.",
+  "main": "../dist/testing.js",
+  "types": "../dist/testing.d.ts",
+  "sideEffects": false
+}

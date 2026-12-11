@@ -1,0 +1,42 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "fr.glsl"
+// The grid helper reads gl_WorkGroupSize. Declare the specialization first:
+// an earlier helper definition otherwise observes the default width of one.
+layout(local_size_x_id = 10) in;
+#include "grid.glsl"
+layout(set=0, binding=0, std430) buffer Data { Fr a[]; };
+layout(set=0, binding=1, std430) readonly buffer Roots { Fr tw[]; };
+layout(set=0, binding=2, std430) readonly buffer Twists { Fr twist[]; };
+layout(push_constant) uniform Params { uint n, log_n, h, twist_lo; } p;
+
+Fr twisted(Fr v, uint i) {
+    if (p.twist_lo == 0u) return v;
+    uint low = 1u << p.twist_lo;
+    return fr_mul(fr_mul(v, twist[i & (low-1u)]), twist[low + (i >> p.twist_lo)]);
+}
+void main() {
+    uint t = pnp_gid();
+#if NTT_KIND == 0
+    if (t >= p.n) return;
+    uint r = bitfieldReverse(t) >> (32u-p.log_n);
+    if (t > r) return;
+    Fr x = twisted(a[t], t);
+    if (t < r) a[t] = twisted(a[r], r);
+    a[r] = x;
+#elif NTT_KIND == 1
+    if (t >= p.n/2u) return;
+    uint j = t & (p.h-1u), i = (t/p.h)*(2u*p.h)+j;
+    Fr u = a[i], v = fr_mul(a[i+p.h], tw[j*(p.n/(2u*p.h))]);
+    a[i] = fr_add(u,v); a[i+p.h] = fr_sub(u,v);
+#else
+    if (t >= p.n/4u) return;
+    uint h=p.h, j=t&(h-1u), i=(t/h)*(4u*h)+j, stride=p.n/(2u*h);
+    Fr w=tw[j*stride];
+    Fr a0=a[i], a1=fr_mul(a[i+h],w), a2=a[i+2u*h], a3=fr_mul(a[i+3u*h],w);
+    Fr b0=fr_add(a0,a1), b1=fr_sub(a0,a1), b2=fr_add(a2,a3), b3=fr_sub(a2,a3);
+    Fr c2=fr_mul(b2,tw[j*(stride/2u)]), c3=fr_mul(b3,tw[(j+h)*(stride/2u)]);
+    a[i]=fr_add(b0,c2); a[i+2u*h]=fr_sub(b0,c2);
+    a[i+h]=fr_add(b1,c3); a[i+3u*h]=fr_sub(b1,c3);
+#endif
+}

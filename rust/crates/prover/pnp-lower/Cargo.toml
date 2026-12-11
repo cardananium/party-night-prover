@@ -1,0 +1,35 @@
+[package]
+name = "pnp-lower"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Lowers midnight-proofs' ConstraintSystem into pnp-ir through its public getters — one source, compiled against both prover lines"
+
+[dependencies]
+pnp-ir = { path = "../pnp-ir" }
+ff.workspace = true
+rand_core.workspace = true
+# The 0.8 line and the 0.7 line, same package names under renamed keys, exactly
+# as pnp-relation does it. `src/lower.rs` is included once per line.
+# Named explicitly: the lowering, keygen and prover are only correct with the
+# features zk-stdlib turns on, and a lib-only build must not silently lose them.
+midnight-proofs = { workspace = true, features = ["circuit-params", "committed-instances"] }
+midnight-proofs-v1 = { workspace = true, features = ["circuit-params", "committed-instances"] }
+
+[dev-dependencies]
+pnp-relation = { path = "../../test/pnp-relation" }
+pnp-workload.workspace = true
+pnp-zk-params = { path = "../../tx/pnp-zk-params" }
+midnight-curves.workspace = true
+midnight-curves-v1.workspace = true
+midnight-zk-stdlib.workspace = true
+midnight-zk-stdlib-v1.workspace = true
+midnight-zkir = "=2.2.0"
+midnight-transient-crypto = "=2.2.0"
+midnight-serialize = "1.1.0"
+pollster = "0.4"
+rand.workspace = true
+rand_chacha.workspace = true

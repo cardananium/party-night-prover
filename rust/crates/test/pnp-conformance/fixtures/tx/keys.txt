@@ -1,0 +1,6 @@
+# The dApp-supplied key material of the contract fixture: upstream's keygen (Zkir::keygen)
+# of pnp_workload::tx::count_ir over bls_midnight_2p<k>, serialised as the .prover/.verifier/.bzkir
+# triple. Rebuilt at test time (deterministic); these digests pin it.
+#
+# location  k  sha256(prover)  sha256(verifier)  sha256(bzkir)  bytes(prover)
+count 12 493a13470f35199dd7ad7cdf63d4756b80b0ae2bc32cf1107372a96152a2be88 cd789c213f4adada5df1bcfbb7eabe50a00e06d6a2599ba407eebc53675d413e 83a70638276c8a083002d05f7ad81079b04d8a857fc86badc7c9cb3591a82017 1064558

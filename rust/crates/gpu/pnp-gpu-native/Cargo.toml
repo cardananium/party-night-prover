@@ -1,0 +1,28 @@
+[package]
+name = "pnp-gpu-native"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "The host-side policy the native GPU backends (Metal, Vulkan) share: when a device transform or numerator window is trusted, the NTT flight, and the exact CPU oracle each kernel is held to. No GPU runtime or browser dependency"
+
+[dependencies]
+# The transform hook, its flight trait and the CPU transform the probes
+# compare a device against.
+pnp-domain.workspace = true
+midnight-curves.workspace = true
+ff.workspace = true
+rayon = "1.10"
+
+# Optional: the shared test harness every native backend runs its device
+# through (`test_support`). A product build does not enable it.
+rand = { workspace = true, optional = true }
+rand_chacha = { workspace = true, optional = true }
+
+[features]
+default = []
+# `test_support::{ntt_flight, window}`: the exact-result checks a native
+# backend's integration tests call with their own device.
+test-support = ["dep:rand", "dep:rand_chacha"]

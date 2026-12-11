@@ -1,0 +1,16 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "tsconfig": "./tsconfig.json",
+  "entryPointStrategy": "resolve",
+  "skipErrorChecking": true,
+  "excludeExternals": true,
+  "excludePrivate": true,
+  "excludeInternal": true,
+  "disableSources": true,
+  "hideGenerator": true,
+  "validation": { "invalidLink": false },
+  "navigationLinks": {
+    "Documentation": "https://cardananium.github.io/party-night-prover/docs/getting-started/",
+    "All packages": "https://cardananium.github.io/party-night-prover/api/js/index.html"
+  }
+}

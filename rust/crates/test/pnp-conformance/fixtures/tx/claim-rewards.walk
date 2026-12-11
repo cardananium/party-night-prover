@@ -1,0 +1,5 @@
+# claim-rewards: midnight-ledger 8.1.0's Transaction::prove walk over fixtures/tx/claim-rewards.unproven, root StdRng::seed_from_u64(42).
+# kind index location split_path binding k probe
+#   split_path: split indices from the root (child i of child j = "j.i"); the leaf's StdRng is StdRng::from_rng along it
+#   binding: overwrite = the ledger passed Some(binding_input) to prove; keep = None
+#   probe: the first u64 the leaf's stream yields, before the prover draws (prove lines only)

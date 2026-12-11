@@ -1,0 +1,1 @@
+{"startedAt":"2026-12-10T13:34:09.829Z","label":"ours fx-shielded-transfer","reason":"another job's byte gate ran unlocked during it (its test binaries at up to 12 cores, 1-minute load 21 at the start); the chain was stopped and run again after that job ended"}

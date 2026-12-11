@@ -1,0 +1,4 @@
+# Installed by `npm ci` (bench/build.sh bundle); the lock file is committed.
+web/node_modules/
+# A local `cargo build` without CARGO_TARGET_DIR.
+upstream/target/

@@ -1,0 +1,353 @@
+name: conformance
+
+# The gate that makes everything else safe to change. If this is red, no
+# optimisation work should land: we can no longer tell a scheduling change from
+# a change to the maths.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  # Keep equal to the channel in rust-toolchain.toml (and to ci.yml).
+  RUST_TOOLCHAIN: "1.99.1"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # The Midnight-derived test fixtures (.github/actions/fixtures): made once per
+  # change of their pins by ci/fetch-fixtures.sh, restored by every job below
+  # that proves them, with PNP_REQUIRE_FIXTURES=1.
+  fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: fixtures
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/midnight/zk-params
+          key: zk-params-${{ hashFiles('rust/crates/tx/pnp-artefacts/manifests/*.json', 'ci/fetch-artefacts.sh') }}
+
+      - name: Fetch the network artefacts
+        run: ci/fetch-artefacts.sh
+
+      - uses: ./.github/actions/fixtures
+
+  conformance:
+    needs: fixtures
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cargo failure paths in byte gate and wasm builds
+        run: python3 -m unittest discover -s ci/tests -v
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      # Release only: a debug build of the prover is too slow to be worth
+      # waiting for, and the goldens are recorded against optimised output.
+      # The whole workspace, not just the conformance crate: the tests guarding
+      # the unsafe blst FFI (pnp-accel), the global allocator's mmap paths
+      # (pnp-alloc) and the C ABI struct layout (pnp-ffi) all live in their own
+      # crates, which a conformance-only run would never exercise.
+      # PNP_ALLOW_NO_GPU is set here and ONLY here. `pnp-vulkan`'s differential
+      # harness panics rather than skipping when no device is present, because a
+      # gate that passes vacuously is worse than no gate — so a bare Linux
+      # runner with no Vulkan ICD would fail this job the moment the crate
+      # became a workspace member. The escape hatch is deliberate and narrow:
+      # the Vulkan gate genuinely runs in the `vulkan` job below, and the Metal
+      # one in `metal`. If this variable ever appears anywhere else, the gate it
+      # covers has stopped being a gate.
+      # The proof server's artefacts — the network's SRS at k=13..15 and the
+      # three deployed circuits' keys — make the byte-identity gates run for
+      # real (pnp-keygen's gate on the shipped keys, pnp-zkir-vm's deployed
+      # proofs). ~37 MB from the same S3 bucket the proof server fetches
+      # from; cached between runs by the script's hash. If the bucket is
+      # unreachable the script exits 0 and says so, and the gates below skip
+      # BY NAME under PNP_ALLOW_NO_ARTEFACTS rather than fail — the log of
+      # a run says which happened.
+      - name: Fetch the proof server's artefacts
+        id: artefacts
+        run: ./ci/fetch-artefacts.sh
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/midnight/zk-params
+          key: zk-params-${{ hashFiles('ci/fetch-artefacts.sh') }}
+
+      - uses: ./.github/actions/fixtures
+
+      # PNP_ALLOW_NO_ARTEFACTS is set for the workspace run because two
+      # crates outside the prover trio also reach the cache through their
+      # tests, and a run without the artefacts must skip those gates by name
+      # rather than panic before the step that allows their absence. When the
+      # fetch above succeeded the variable is inert:
+      # every gate finds its artefact and runs.
+      - name: Workspace tests
+        run: cargo test --release --workspace
+        working-directory: rust
+        env:
+          PNP_ALLOW_NO_GPU: "1"
+          PNP_ALLOW_NO_ARTEFACTS: "1"
+
+      # The default workspace run covers pnp-alloc. This binary exercises
+      # the other real pnp_linked_allocator() result through the kind ABI.
+      - name: FFI allocator kind ABI (System)
+        working-directory: rust
+        run: |
+          cargo test --release -p pnp-ffi --no-default-features --test allocator_plan
+
+      # A global allocator swap must not move a proof byte, and pnp-ffi's test
+      # binary is the only place that can be asserted: it is the crate that
+      # carries #[global_allocator], so its tests run under whichever allocator
+      # the build selected. Every other gate in this workspace links pnp-alloc,
+      # so an allocator that returned memory differing by one byte would be
+      # invisible to all of them.
+      - name: The deployed proofs are byte-identical under every allocator
+        working-directory: rust
+        env:
+          PNP_ALLOW_NO_ARTEFACTS: "1"
+        run: |
+          cargo test --release -p pnp-ffi --test allocator_bytes
+          cargo test --release -p pnp-ffi --no-default-features --test allocator_bytes
+
+      # The byte gate proper: both prover lines, both quotient paths, the
+      # committed goldens unmoved. The same script every milestone that
+      # touches the prover or a backend exits through.
+      - name: Byte gate
+        run: ./ci/byte-gate.sh
+
+      # The policy layer has to compile for every host it plans for; Windows
+      # had no job and did not compile for an unknown length of time (R30).
+      - name: Windows compiles (policy layer)
+        run: |
+          rustup target add x86_64-pc-windows-msvc
+          cargo check --target x86_64-pc-windows-msvc -p pnp-caps -p pnp-policy -p pnp-policy-abi
+        working-directory: rust
+
+      # The Vulkan backend does build and run on Linux, given a software ICD.
+      # lavapipe is Mesa's, needs no GPU, and is what makes the differential
+      # census runnable on a container at all — the point being that the census
+      # is the thing that catches a wrong MSM, and it must run somewhere every
+      # push rather than only on a developer's machine.
+      #
+      # Not yet run on GitHub's runners; every step of this job was reproduced
+      # locally, in order. The first remote run is the confirmation.
+      - name: Vulkan backend gate (software ICD)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers vulkan-tools glslc
+          vulkaninfo --summary || true
+          cargo test --release -p pnp-vulkan
+        working-directory: rust
+
+      # Thread-count independence is the property most likely to regress when
+      # the prover is restructured, and a runner with a different core count is
+      # exactly the environment that catches it.
+      - name: Report core count
+        run: nproc
+
+  # The WebGPU backend runs on the same software ICD through wgpu's Vulkan
+  # path. Its gate tests panic without an adapter unless PNP_ALLOW_NO_GPU is
+  # set, so this job is the place they run.
+  #
+  # OFF unless the repository variable PNP_CI_GPU is `true`. GitHub's runners
+  # have no GPU: on lavapipe the backend's warm-up (the first dispatch, which
+  # compiles the pipelines) takes longer than the native watchdog, the backend
+  # retires itself, and the tests then check the CPU fallback, not the GPU
+  # (first run on GitHub, 2026-12-11). The GPU backends are checked on real
+  # devices before a release (docs/building.md).
+  webgpu:
+    if: vars.PNP_CI_GPU == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: WebGPU backend gate (software ICD)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers vulkan-tools
+          cargo test --release -p pnp-webgpu
+        working-directory: rust
+
+  # The GPU backend can only be built and checked on Apple hardware; on Linux
+  # `pnp-metal` compiles to an empty crate and its tests vanish, so the job
+  # above proves nothing about it.
+  #
+  # GitHub's macOS runners are virtual machines. Their paravirtual GPU is a
+  # Metal device, but the backend's kernels do not compile on it ("Metal
+  # pipeline creation failed: Compilation failed", first run on GitHub,
+  # 2026-12-11). So the tests that need a real Metal device skip here
+  # (PNP_ALLOW_NO_GPU=1) and run on developer machines before a release
+  # (docs/building.md); everything else in the crate still runs. Like the
+  # webgpu job, it runs only when the repository variable PNP_CI_GPU is `true`.
+  metal:
+    if: vars.PNP_CI_GPU == 'true'
+    runs-on: macos-26
+    env:
+      PNP_ALLOW_NO_GPU: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: The runner's GPU
+        run: system_profiler SPDisplaysDataType || true
+
+      # Includes the test that matters most: a proof generated with every MSM
+      # on the GPU must be byte-identical to one generated on the CPU.
+      - name: Metal backend gate
+        run: cargo test --release -p pnp-metal
+        working-directory: rust
+
+  # Android is the target `pnp-vulkan` exists for, and nothing about it is
+  # checked by either job above: on macOS the crate runs through MoltenVK, which
+  # is Metal, and on Linux through a software ICD, which is a CPU. Neither is
+  # a phone GPU.
+  #
+  # So this job checks the one thing CI can honestly check without a phone —
+  # that it still BUILDS for the fleet's ABIs. That is not a formality:
+  # `c_char` is signed on Apple and unsigned on aarch64-linux-android, and a
+  # hard-coded sign breaks the build there.
+  #
+  # Real phone-GPU numbers need a device farm and are not attempted here.
+  android-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: aarch64-linux-android, x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r27c
+      - name: Cross-build the prover and the Vulkan backend
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          cd rust/crates/gpu/pnp-vulkan && ./android-build.sh
+
+      # The crates that actually ship on a phone, which is NOT the same set as
+      # "whatever pnp-vulkan happens to depend on".
+      #
+      # This exists because pnp-caps did not COMPILE for Android for an unknown
+      # length of time: GpuCaps grew three fields, the linux probe was never
+      # updated, and nothing here reached it — pnp-vulkan does not depend on
+      # pnp-caps, so the job above was green throughout. Every memory decision on
+      # a phone goes through Capabilities::probe, so the whole policy layer was
+      # absent on the target and CI had nothing to say about it.
+      - name: Cross-build the host crates for Android
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: ./ci/cross-build.sh android
+
+  # iOS is a supported host and had no job whatever. Simulator only: a device
+  # build needs signing, and the thing worth gating here is that the code
+  # compiles and the prover produces the committed bytes on arm64-apple-ios.
+  #
+  # `pnp-selfcheck` is the gate rather than `cargo test`, because it is one binary
+  # that checks the proof against the golden AND reports whether the memory
+  # machinery works — and because a test runner inside a simulator is more
+  # moving parts than this needs.
+  ios-build:
+    needs: fixtures
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: aarch64-apple-ios-sim, aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      # The simulator build embeds the deployed preimages from the cache.
+      - uses: ./.github/actions/fixtures
+        with:
+          sets: conformance/tx conformance/deployed
+
+      - name: Cross-build the host crates for iOS
+        run: ./ci/cross-build.sh ios
+      - name: Prove in the simulator, against the committed golden
+        run: ./ci/run-simulator.sh
+
+  # The browser is a supported host, so the browser's proof bytes are gated the
+  # same way every other host's are: against the SAME
+  # rust/crates/test/pnp-conformance/goldens/proofs.txt, read from disk.
+  #
+  # Ubuntu, not macOS, and that is deliberate — the system clang there CAN
+  # target wasm32, so this job also exercises the discovery path that does not
+  # go through Homebrew. The macOS half of `scripts/build-wasm.sh` is exercised by
+  # anyone building on a Mac, and its failure mode there is loud.
+  browser-gate:
+    needs: fixtures
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target-wasm
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Report the wasm toolchain
+        run: ./scripts/build-wasm.sh --check
+      - name: Build the browser host module
+        run: ./scripts/build-wasm.sh host
+      # The gates below prove the golden circuits and seeded transactions, which
+      # only the stand build carries.
+      - name: Build the browser stand module
+        run: ./scripts/build-wasm.sh stand
+      # The admission tests describe a real proving key through the wasm ABI,
+      # so this job needs the same artefacts the conformance job fetches. Same
+      # script, same cache key; without it those tests skip and the JavaScript
+      # half of `pnpw_describe_key` is gated nowhere. The Rust half runs in
+      # `conformance`, which already has them.
+      - name: Fetch the proof server's artefacts
+        run: ./ci/fetch-artefacts.sh
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/midnight/zk-params
+          key: zk-params-${{ hashFiles('ci/fetch-artefacts.sh') }}
+      - uses: ./.github/actions/fixtures
+        with:
+          sets: conformance/tx
+
+      - name: Browser worker failure paths, wasm argument validation, admission
+        run: node --test e2e/node/tests/*.test.mjs
+      - name: A proof produced off-native is byte-identical to the native one
+        run: node e2e/node/gate.mjs

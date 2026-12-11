@@ -1,0 +1,48 @@
+#version 450
+#include "msm_common.glsl"
+
+// Sum_{d=1..NBUCKETS} d * B[d], per window, in parallel chunks.
+//
+// The Metal kernel gives one thread the whole running sum over its private
+// bucket array, so its reduction cost is nthreads x nbuckets and does not
+// depend on n at all — measured at 6.77 ms at n=2^13, more than its own
+// accumulation and more than blst's entire MSM. Here the buckets are shared, so
+// the sweep is NWINDOWS x NBUCKETS *once*, and it is split across
+// NWINDOWS x nchunks threads.
+//
+// A chunk covering bucket indices [clo, chi) computes, from the top down,
+//     acc     = sum_{j} (j - clo + 1) * B[j]
+//     running = sum_{j} B[j]
+// and its true contribution sum_{j} (j + 1) * B[j] is acc + clo * running. The
+// small scalar multiple is done here rather than on the host: chunk sums
+// returned to Rust would need one variable-base scalar multiplication each,
+// serially, which is the expensive half of the work.
+
+void main() {
+    uint gid = pnp_gid();
+    uint nch = pc.a;
+    // pc.c is the batch size; see k_hist. The bucket array carries B jobs back
+    // to back, so a reduce thread needs its job as well as its window.
+    uint nb = max(pc.c, 1u);
+    uint per_job = NWINDOWS * nch;
+    if (gid >= per_job * nb) return;
+    uint e = gid / per_job;
+    uint r = gid - e * per_job;
+    uint w = r / nch;
+    uint c = r % nch;
+
+    uint per = (NBUCKETS + nch - 1u) / nch;
+    uint clo = c * per;
+    if (clo >= NBUCKETS) { store_out(gid, p1_zero()); return; }
+    uint chi = min(clo + per, NBUCKETS);
+
+    P1 running = p1_zero();
+    P1 acc = p1_zero();
+    for (uint j = chi; j > clo; j--) {
+        P1 bb = load_bkt(e * (NWINDOWS * NBUCKETS) + w * NBUCKETS + (j - 1u));
+        running = p1_add(running, bb);
+        acc = p1_add(acc, running);
+    }
+    if (clo != 0u) acc = p1_add(acc, p1_mul_small(running, clo));
+    store_out(gid, acc);
+}

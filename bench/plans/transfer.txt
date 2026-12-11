@@ -1,0 +1,9 @@
+# The browser sessions of the transfer rows of docs/benchmarks.md: one shielded transfer (the built-in
+# circuits: a Dust spend at k = 13, two Zswap outputs at k = 14 and a Zswap spend at k = 15), this
+# library at its defaults (WebGPU where it wins its probe) and with the GPU off, and Midnight's
+# published wasm prover, the two alternating A B B A. Run 0 of every session is the cold one.
+ours      fx-shielded-transfer 6
+midnight  fx-shielded-transfer 3 null 30
+midnight  fx-shielded-transfer 3 null 30
+ours      fx-shielded-transfer 6
+ours      fx-shielded-transfer 6 {"gpu":false}

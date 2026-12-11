@@ -1,0 +1,148 @@
+[package]
+name = "pnp-ffi"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Native C ABI for caller-supplied ZKIR proofs and Midnight transactions, for iOS, Android and desktop hosts"
+
+[lib]
+name = "pnp"
+# staticlib for the iOS XCFramework; cdylib for Android and local smoke tests;
+# rlib so Rust tests can exercise the same code (tests/, examples/, and
+# pnp-artefacts' dev-dependency). The staticlib and cdylib are consumed by
+# scripts/build-rust.sh and the Android build only; a native
+# `cargo build --workspace` links both through fat LTO for nothing — build
+# with --bins --benches --examples.
+#
+# With an rlib among the crate types cargo does not apply the profile's fat
+# LTO to the staticlib or the cdylib of a `cargo build` (scripts/build-rust.sh:
+# 658 objects instead of one). The shipping scripts therefore build with
+# `cargo rustc --lib --crate-type staticlib|cdylib` (scripts/build-rust.sh,
+# ci/cross-build.sh android-ffi), which is the only form that gets LTO; a
+# `cargo build -p pnp-ffi --lib` is a compile gate, not a shipped artefact.
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+# The measurement fixtures and the legacy proof entries (include/pnp_bench.h):
+# present only with the `bench` feature.
+pnp-workload = { workspace = true, features = ["deployed"], optional = true }
+pnp-metrics.workspace = true
+pnp-accel.workspace = true
+pnp-prover.workspace = true
+pnp-domain.workspace = true
+midnight-curves.workspace = true
+# Routing from the plan: the probe and the policy. The default policy
+# enables no GPU class (the GPU backends are chosen through `pnp_gpu_auto` and
+# `pnp_select_backend`).
+pnp-caps.workspace = true
+pnp-policy.workspace = true
+rayon = "1.10"
+pnp-keygen.workspace = true
+pnp-lower.workspace = true
+# The paged context: the key index and the sealed scratch
+# are pnp-store stores; the admission model reads the lowered circuit
+# (pnp-ir) and the scratch volume's free space (libc statvfs).
+pnp-store.workspace = true
+pnp-ir.workspace = true
+midnight-curves-v1.workspace = true
+libc.workspace = true
+# The session key a resumable context holds is wiped on release.
+zeroize = "1"
+# The keyed witness digest a checkpoint record carries.
+sha2.workspace = true
+# The paged admission floor is pnp-admit's model: one floor for the
+# host and the loader, measured against the prover, not a private copy.
+pnp-admit.workspace = true
+pnp-zkir-vm = { path = "../../prover/pnp-zkir-vm" }
+midnight-zkir = "=2.2.0"
+midnight-transient-crypto = "=2.2.0"
+midnight-serialize = "=1.2.1"
+midnight-zk-stdlib-v1.workspace = true
+midnight-proofs-v1 = { workspace = true, features = ["circuit-params", "committed-instances"] }
+flate2 = "1"
+rand_core.workspace = true
+rand_chacha.workspace = true
+ff.workspace = true
+group.workspace = true
+blake2b_simd.workspace = true
+# The transaction. The walk (the deployed ledger's own
+# `Transaction::prove`), the key source over the artefact cache, the
+# estimate and the provider seam live in pnp-tx-host, shared with the
+# browser module; src/tx.rs is the C surface over it.
+pnp-tx-host.workspace = true
+# The provider behind pnp_prove_tx: pnp-tx's `Prover` —
+# upstream's walk over our paged contexts, the admission, PnpProvider. Its
+# closure (pnp-artefacts → reqwest) is already in this crate's through the
+# ledger (midnight-base-crypto's data_provider links reqwest unconditionally).
+pnp-tx.workspace = true
+pnp-tx-v9.workspace = true
+# The artefact fetch as a C entry (src/artefacts.rs) —
+# the manifest, the Range resume and the verification are this crate's;
+# already in the closure through pnp-tx, named here because the entry
+# calls it directly. Its HTTP client is reqwest 0.12 on rustls (native
+# roots), the one the ledger links; no OpenSSL in the mobile link.
+pnp-artefacts.workspace = true
+# The artefact cache's path rule (`MIDNIGHT_PP`, then the user cache),
+# already in this crate's closure through pnp-workload's `deployed`.
+pnp-zk-params = { path = "../../tx/pnp-zk-params" }
+
+# The allocator the shipped binary links: pnp-alloc by
+# default, the platform's without it. The policy is told which through
+# `pnp_linked_allocator` / `pnp_alloc::installed()`.
+# (These two are plain dependencies: the macOS-only section below must stay
+# below them, or iOS loses the allocator and lib.rs's `static ALLOC` fails.)
+pnp-alloc = { workspace = true, optional = true }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+pnp-metal = { path = "../../gpu/pnp-metal" }
+
+[target.'cfg(any(target_os = "android", target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
+pnp-vulkan = { path = "../../gpu/pnp-vulkan", optional = true }
+
+# Desktop targets carry pnp-vulkan's second blob set (`fast-spirv`: `-O` and
+# the int64 field variant, chosen at run time by the device); Android does
+# not until Android GPUs are measured.
+[target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
+pnp-vulkan = { path = "../../gpu/pnp-vulkan", optional = true, features = ["fast-spirv"] }
+
+[features]
+default = ["alloc"]
+alloc = ["dep:pnp-alloc"]
+vulkan = ["dep:pnp-vulkan"]
+# The measurement entries of the C ABI (`include/pnp_bench.h`): the embedded
+# proof fixtures, the legacy proof runners, explicit backend selection, stage
+# diagnostics and the accelerator's counters. Off in the shipped library; its
+# fixtures pull the test crates in.
+bench = ["dep:pnp-workload"]
+
+# Targets that call the measurement entries (include/pnp_bench.h) need the
+# `bench` feature: `cargo test -p pnp-ffi --features bench` runs them.
+[[test]]
+name = "invalid_k"
+required-features = ["bench"]
+
+[dev-dependencies]
+# The fixture cache (ci/fetch-fixtures.sh) and its pins: the transaction
+# fixtures and the deployed preimages are not in the repository.
+pnp-fixtures.workspace = true
+pnp-ledger9-fixtures = { path = "../../test/pnp-ledger9-fixtures" }
+ff.workspace = true
+group.workspace = true
+sha2.workspace = true
+pnp-policy-abi = { path = "../../plan/pnp-policy-abi" }
+serde_json.workspace = true
+# tests/tx.rs: the shielded transfer from the ledger's test state
+# with fixed seeds, `assert_apply` on the proven bytes; the conformance
+# fixtures (`fixtures/tx`) and the dApp key of the contract fixture.
+midnight-ledger = { version = "=8.1.3", features = ["test-utilities"] }
+midnight-coin-structure = "2.0"
+midnight-zswap = "=8.1.3"
+midnight-storage = "2.0"
+midnight-base-crypto = "=1.1.1"
+pollster = "0.4"
+pnp-workload = { workspace = true, features = ["deployed", "tx"] }
+pnp-tx-host.workspace = true
+rand.workspace = true

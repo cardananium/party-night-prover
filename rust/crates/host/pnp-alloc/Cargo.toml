@@ -1,0 +1,12 @@
+[package]
+name = "pnp-alloc"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "A global allocator that returns large buffers to the OS instead of caching them, so freed memory leaves the footprint jetsam enforces"
+
+[dependencies]
+libc.workspace = true

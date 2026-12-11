@@ -1,0 +1,108 @@
+pragma language_version 0.28;
+
+import CompactStandardLibrary;
+
+// Heavy: a contract whose main circuit `heavy` is k = 20 (797 622 rows of 2^20 on the
+// 0.8 proof line's cost model; 2^19 < rows <= 2^20), for proving a REAL contract call
+// at k = 20 on a phone and in a browser.
+//
+// Everything in it is Poseidon (`transientHash`), on purpose: one SHA-256
+// (`persistentHash`, or the stdlib's `merkleTreePathRoot`, which hashes the leaf with it)
+// switches the circuit to the 43-fixed-column layout and the k = 20 prover key from ~0.9 GB
+// to ~1.44 GB (32 bytes per fixed column per row). And the work is done in WIDE hashes (one
+// `transientHash` over 65 field elements per round) rather than 2-to-1 ones: the same
+// Poseidon work as 37 000 2-to-1 hashes, but 5 269 IR instructions instead of 78 429, which
+// keeps the IR (~0.5 MB) under the 1 MiB IR cap of pnp-tx-v9 and the witness preflight under
+// the 64 MiB budget of pnp-zkir-v3-vm. A narrow variant of the same work (2-to-1 hashes, an IR
+// of 2.43 MB) is proved by proof-server 9.0.2 but refused by both caps of pnp-proof-server.
+// In this repository the contract is the benchmark's large-k workload: heavy-variant.sh makes
+// its k = 16..19 sizes by changing the two literals named below.
+//
+// `heavy()` proves, from witness data only:
+//   1. membership: the caller's leaf H(sk, 1) is the leaf of the first of 32 Merkle paths
+//      (depth 20, Poseidon nodes, the order bit of each level from the witness), and every
+//      path's root is a root registered on the ledger (`roots`, by `addRoot`);
+//   2. work: a hash chain of 1 080 rounds, each absorbing the running value and the caller's
+//      64 private words in one Poseidon sponge (H(acc, w0..w63)), ~98 % of the rows;
+//   3. single use: the nullifier H(sk, 2) is not in `nullifiers`, and is inserted;
+// and updates the ledger: `lastDigest` = the chain's digest (also returned), `calls` + 1.
+//
+// `addRoot(r)` is the cheap circuit: registers a Merkle root (k = 7).
+//
+// Sizes are literals (the compiler unrolls every fold): 1 080 rounds (`Vector<1080, Field>`
+// below) and 32 paths (`Vector<32, PathF>`). Rows = 206 + 723 x rounds + 518 x paths.
+
+struct PathF {
+  leaf: Field;
+  siblings: Vector<20, Field>;
+  goesLeft: Vector<20, Boolean>; // true: the running node is the LEFT child at this level
+}
+
+export ledger roots: Set<Field>;
+export ledger nullifiers: Set<Field>;
+export ledger lastDigest: Field;
+export ledger calls: Counter;
+
+// The caller's secret, 64 private words, and 32 Merkle paths (the first one to the caller's leaf).
+witness heavySecret(): Field;
+witness heavyData(): Vector<64, Field>;
+witness heavyPaths(): Vector<32, PathF>;
+
+pure circuit h2(a: Field, b: Field): Field {
+  return transientHash<Vector<2, Field>>([a, b]);
+}
+
+// One Merkle level: order the running node and its sibling, hash once.
+pure circuit level(acc: Field, sib: Field, left: Boolean): Field {
+  const l = left ? acc : sib;
+  const r = left ? sib : acc;
+  return h2(l, r);
+}
+
+pure circuit rootOf(p: PathF): Field {
+  return fold((acc: Field, s: Field, left: Boolean): Field => level(acc, s, left), p.leaf, p.siblings, p.goesLeft);
+}
+
+// Off-chain helpers (pure, never proved on their own): the leaf and nullifier of a secret,
+// the node hash and one round of the chain, so the DApp builds trees, paths and the
+// expected digest with the circuit's own hashes.
+export pure circuit leafOf(sk: Field): Field {
+  return h2(sk, 1 as Field);
+}
+
+export pure circuit nullifierOf(sk: Field): Field {
+  return h2(sk, 2 as Field);
+}
+
+export pure circuit nodeHash(l: Field, r: Field): Field {
+  return h2(l, r);
+}
+
+// One round: absorb the running value and the 64 words in one sponge.
+export pure circuit absorbRound(acc: Field, data: Vector<64, Field>): Field {
+  return transientHash<[Field, Vector<64, Field>]>([acc, data]);
+}
+
+export circuit heavy(): Field {
+  const sk = heavySecret();
+  const data = heavyData();
+  const paths = heavyPaths();
+  assert(paths[0].leaf == h2(sk, 1 as Field), "first path is not the caller's leaf");
+  for (const p of paths) {
+    assert(roots.member(disclose(rootOf(p))), "path does not lead to a registered root");
+  }
+  const digest = fold((acc: Field, z: Field): Field => absorbRound(acc, data), h2(sk, 3 as Field), default<Vector<1080, Field>>);
+  assert(digest != (0 as Field), "zero digest");
+  const nul = disclose(h2(sk, 2 as Field));
+  assert(!nullifiers.member(nul), "secret already used");
+  nullifiers.insert(nul);
+  lastDigest = disclose(digest);
+  calls.increment(1);
+  return disclose(digest);
+}
+
+export circuit addRoot(r: Field): [] {
+  assert(r != (0 as Field), "zero root");
+  assert(!roots.member(disclose(r)), "root already registered");
+  roots.insert(disclose(r));
+}

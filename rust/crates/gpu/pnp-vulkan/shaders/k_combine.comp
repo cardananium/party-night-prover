@@ -1,0 +1,28 @@
+#version 450
+#include "msm_common.glsl"
+
+// Fold a bucket's sub-task partials into the bucket. Writes every bucket,
+// including empty ones (as infinity), so nothing has to be zeroed first.
+
+void main() {
+    uint b = pnp_gid();
+    if (b >= pc.a) return;              // pc.a = M
+    uint s0 = taskoff[b], s1 = taskoff[b + 1u];
+    P1 acc = p1_zero();
+    if (pc.b == 0u || s1 - s0 <= pc.c) {
+        for (uint s = s0; s < s1; s++) acc = p1_add(acc, load_part(s));
+    } else {
+        // A slot aligned to 16^L holds the sum through that block's end
+        // or the bucket's, whichever comes first. Slot zero is aligned
+        // to every level; GLSL findLSB(0) is -1, so handle it explicitly.
+        uint s = s0;
+        while (s < s1) {
+            acc = p1_add(acc, load_part(s));
+            uint level = s == 0u ? pc.b : min(uint(findLSB(s)) / 4u, pc.b);
+            uint step = 1u << (4u * level);
+            // Avoid wrapping at the end of the u32 slot space.
+            s += min(step, s1 - s);
+        }
+    }
+    store_bkt(b, acc);
+}

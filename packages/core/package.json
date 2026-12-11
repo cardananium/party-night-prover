@@ -1,0 +1,69 @@
+{
+  "name": "@cardananium/prover-core",
+  "version": "0.1.0",
+  "description": "The wasm host contract: instantiate the prover module, drive the C ABI, own the GPU ring protocol, fetch and verify the deployed artefacts. No fetch of its own, no Worker of its own, no bundler assumptions.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cardananium/party-night-prover.git",
+    "directory": "packages/core"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./src/pnp-loader.mjs"
+    },
+    "./loader": {
+      "types": "./dist/pnp-loader.d.mts",
+      "default": "./src/pnp-loader.mjs"
+    },
+    "./ring": {
+      "types": "./dist/pnp-ring.d.mts",
+      "default": "./src/pnp-ring.mjs"
+    },
+    "./paged": {
+      "types": "./dist/paged.d.ts",
+      "default": "./dist/paged.js"
+    },
+    "./tx": {
+      "types": "./dist/tx.d.ts",
+      "default": "./dist/tx.js"
+    },
+    "./unstable": {
+      "types": "./dist/unstable.d.mts",
+      "default": "./src/unstable.mjs"
+    },
+    "./package.json": "./package.json",
+    "./keys": {
+      "types": "./dist/keys.d.ts",
+      "default": "./dist/keys.js"
+    },
+    "./sha256": {
+      "types": "./dist/sha256.d.mts",
+      "default": "./src/sha256.mjs"
+    },
+    "./manifest": {
+      "types": "./dist/manifests.d.mts",
+      "default": "./src/manifests.mjs"
+    }
+  },
+  "files": [
+    "src/pnp-loader.mjs",
+    "src/pnp-ring.mjs",
+    "src/unstable.mjs",
+    "src/sha256.mjs",
+    "src/manifests.mjs",
+    "dist",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.loader.json && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.loader.json && tsc -p tsconfig.json --noEmit",
+    "test": "node --test test/*.test.mjs"
+  },
+  "sideEffects": false
+}

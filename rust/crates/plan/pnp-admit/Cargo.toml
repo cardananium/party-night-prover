@@ -1,0 +1,58 @@
+[package]
+name = "pnp-admit"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Can this host prove this circuit? The circuit's shape from a few kilobytes of its proving key, and what is missing if the answer is no"
+
+[dependencies]
+pnp-caps.workspace = true
+# The prover's block, window and run derivations, shared with `pnp-store`
+# through this crate (which has no dependencies) rather than through the store
+# itself, which links both curve lines and would not build everywhere this
+# crate has to.
+pnp-budget.workspace = true
+pnp-policy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# Inflating a PREFIX, never a whole key: the deployed `.prover` payload is one
+# gzip stream and the two bytes we need are the first two it produces.
+# `rust_backend` (miniz_oxide) rather than the zlib C shim, because this crate
+# has to link on wasm32, where there is no system zlib and no C compiler.
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+
+[dev-dependencies]
+# For `cache_dir()` only. The location of the zk-params cache is one fact with
+# one owner; a second copy of the MIDNIGHT_PP / XDG lookup in a test is exactly
+# how a build script and a CI job drift apart.
+pnp-zk-params = { path = "../../tx/pnp-zk-params" }
+# The paged model against the store's own types: `pnp_store::Budget` is the
+# same type as `paged::Budget` (both are `pnp-budget`'s), and the model's
+# constants are held equal to the store's. A dev-dependency only: a normal one
+# would pull both curve lines into a crate that has to stay small on wasm and
+# in the mobile static library.
+pnp-store.workspace = true
+# `tests/paged_peak.rs`: the model against the paged prover itself — the
+# deployed keys through `prove_paged` on file-backed stores and the published
+# SRS, byte-identical to the goldens, with the resident peak, the scratch
+# high-water and the I/O counted against the forecast.
+pnp-workload = { workspace = true, features = ["deployed"] }
+pnp-keygen.workspace = true
+midnight-curves-v1.workspace = true
+sha2.workspace = true
+# The same test's per-phase view: the prover's stage diagnostics
+# (`pnp_prover::diagnostics`) read through the counting allocator
+# (`pnp_metrics::wasm::Tracking`) the browser build reports with.
+pnp-prover.workspace = true
+pnp-metrics.workspace = true
+# The same test's second arm: the production-shaped proxy keys at k=18 and
+# k=20 (the big-key generator's files, `PNP_BIGKEYS`), through
+# `pnp_workload::dynamic::prove_paged` on the 0.8 line — the only keys above
+# k=15 in the test set, and the points that pin the MSM and multi-open terms.
+midnight-zk-stdlib.workspace = true
+midnight-proofs.workspace = true
+midnight-curves.workspace = true
+rand_chacha.workspace = true

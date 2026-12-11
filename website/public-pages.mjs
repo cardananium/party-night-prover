@@ -1,0 +1,36 @@
+// The pages of ../docs that the site publishes, by path relative to docs/. One list, read
+// by docusaurus.config.ts (which publishes exactly these) and by scripts/snippets.mjs
+// (which keeps their code blocks in step with snippets/). A page that is not named here is
+// never part of the site.
+export const PUBLIC_PAGES = [
+  "getting-started/README.md",
+  "getting-started/rust.md",
+  "getting-started/react-native.md",
+  "getting-started/swift.md",
+  "getting-started/kotlin.md",
+  "getting-started/browser.md",
+  "getting-started/chrome-extension.md",
+  "architecture.md",
+  "architecture/paged-prover.md",
+  "architecture/planning.md",
+  "architecture/transactions.md",
+  "architecture/gpu.md",
+  "architecture/browser.md",
+  "architecture/native-hosts.md",
+  "architecture/artefacts-and-keys.md",
+  "architecture/glossary.md",
+  "performance.md",
+  "performance/memory-budget.md",
+  "performance/adapting.md",
+  "performance/speed.md",
+  "performance/tried-and-not-kept.md",
+  "networks.md",
+  "configuration.md",
+  "storage-formats.md",
+  "security.md",
+  "conformance.md",
+  "benchmarks.md",
+  "building.md",
+  "api/README.md",
+  "api/c-abi.md",
+];

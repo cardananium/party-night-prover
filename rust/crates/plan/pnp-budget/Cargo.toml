@@ -1,0 +1,15 @@
+[package]
+name = "pnp-budget"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "What a memory budget buys the paged prover: block, window and sort-run sizes as pure functions of the budget, the split between the prover and the RAM tier, and the transform volumes. No dependencies, so the prover and the admission model derive from one source"
+
+# No dependencies, on purpose. The admission model (`pnp-admit`) has to build
+# for wasm32, for the mobile static library and for targets where blst's C
+# does not build, so it cannot depend on `pnp-store`; the store and the
+# admission model both depend on this crate instead.
+[dependencies]

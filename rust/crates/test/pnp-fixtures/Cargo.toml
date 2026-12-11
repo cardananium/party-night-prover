@@ -1,0 +1,13 @@
+[package]
+name = "pnp-fixtures"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Test-only: where the Midnight-derived test fixtures live (a cache outside the repository, made by ci/fetch-fixtures.sh), the pins they are checked against, and the rule for a missing one: skip locally, fail under PNP_REQUIRE_FIXTURES"
+
+[dependencies]
+sha2.workspace = true
+serde_json.workspace = true

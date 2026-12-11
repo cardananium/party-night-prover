@@ -1,0 +1,28 @@
+[package]
+name = "pnp-ledger9-fixtures"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Test-only ledger 9 transaction fixtures, including a ZKIR3 contract call"
+
+[dependencies]
+midnight-ledger = { package = "midnight-ledger-v9", version = "=1.0.2", features = ["proving", "test-utilities"] }
+midnight-base-crypto = "=1.1.1"
+midnight-coin-structure = "=3.0.1"
+midnight-onchain-runtime = "=4.0.1"
+midnight-serialize = "=1.2.1"
+midnight-storage = "=3.1.0"
+midnight-transient-crypto = "=3.1.0"
+midnight-zswap = "=9.0.1"
+midnight-zkir = "=3.2.1"
+rand.workspace = true
+pollster = "0.4"
+
+[dev-dependencies]
+# The pins (fixtures/manifest.json) and the fixture cache the generator writes.
+pnp-fixtures.workspace = true
+sha2.workspace = true
+serde_json.workspace = true

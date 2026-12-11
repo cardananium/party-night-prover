@@ -1,0 +1,20 @@
+#version 450
+#include "msm_common.glsl"
+
+// Differential harness for the curve layer.
+//   pc.a == 0: out[i] = p1_add(bkt[i], part[i])            (Jacobian + Jacobian)
+//   pc.a == 1: out[i] = p1_dbl(bkt[i])
+//   pc.a == 2: out[i] = p1_add_affine(bkt[i], bases[i])    (Jacobian + affine)
+//   pc.a == 3: out[i] = p1_mul_small(bkt[i], pc.b)
+
+void main() {
+    uint gid = pnp_gid();
+    if (gid >= pc.n) return;
+    P1 a = load_bkt(gid);
+    P1 r;
+    if      (pc.a == 0u) r = p1_add(a, load_part(gid));
+    else if (pc.a == 1u) r = p1_dbl(a);
+    else if (pc.a == 2u) r = p1_add_affine(a, load_base(gid));
+    else                 r = p1_mul_small(a, pc.b);
+    store_out(gid, r);
+}

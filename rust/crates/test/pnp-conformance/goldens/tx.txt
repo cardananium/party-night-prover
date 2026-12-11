@@ -1,0 +1,17 @@
+# The transaction fixtures (fixtures/tx/*.unproven) proved through midnight-ledger
+# 8.1.0's own Transaction::prove with pnp-conformance's GoldenProvider: our prover on the
+# 0.7.1 line (class-major quotient), the RNG tree the ledger splits from a root
+# StdRng::seed_from_u64(seed) (base-crypto's split = StdRng::from_rng), each leaf's
+# StdRng as that proof's RNG. sha256 = hex SHA-256 of tagged_serialize(proven);
+# erased = the same of tagged_serialize(proven.erase_proofs()), the structure without
+# the proof bytes, which upstream's in-process prover also reproduces (its proof bytes
+# it does not: unpatched upstream is nondeterministic). Regenerate with PNP_UPDATE_GOLDEN=1
+# and explain the change in the commit — see tests/tx_goldens.rs.
+#
+# fixture  seed  proofs  sha256  erased
+shielded-transfer 42 4 4e99b9b378b2bdc6014d151aed3f677752573c4d64461938557cfd3559e3e56f 680420bb606f0c2598ad78fc395cb217fc9ca3f2803ed9a9a324946618416580
+fallible-transfer 42 5 c9db04cebd1b81098cef11c9ac314a1a6e327e589d0da4e81adf6cb931ea0775 aa41a5c8057191dea955388ccfee2a147f0343bc10fc3adf55bda43d1116929f
+contract-call 42 2 43bd202872144f4160d7b0015fdc504e27d52e162c12c48ced0355f108a49d92 c92949da548b9bc9e604e93adde4cdbab5f9db32548ea4a72d660218d485e19b
+claim-rewards 42 0 e926a07cde86ce087b7cc8eebb5f26a06cfcdf4054e8071a3af7451295bac30d 53086f457e57f8c63c29834d74820fd8ce97bc1c397a8cf8482295532cea0d4d
+empty-offer 42 1 453b6bfdda99e0befc876f498883f9a336f5846b3bc04f77b57d833dbd590aca ab804d3a89fb74206ce399b7474b6a10f57941814bee7d9bbc5dbcf747aaa091
+guaranteed-only 42 2 05236328b8447c683d2f85db75c9591c4a9cb9d06297235814545eb6b7a9edfc ef15898a693901ab4e62624ac0de7dbdb9ee34021f1dfb5dbb8a6496a295dde8

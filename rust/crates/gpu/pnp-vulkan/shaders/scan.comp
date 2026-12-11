@@ -1,0 +1,51 @@
+#version 450
+
+// Exclusive prefix sum, on its own three-binding descriptor set so the host can
+// point it at a different array per level. Two entry points share the source;
+// build.rs compiles it twice, with and without SCAN_ADD.
+//
+// The workgroup is 128 wide because that is Vulkan's guaranteed minimum
+// `maxComputeWorkGroupInvocations`, and the shared array is 512 bytes — inside
+// even the 16 KB tail of the Android fleet. The scan is over bucket counts, so
+// it is a few hundred thousand uints at worst and never the cost.
+
+#define SCAN_LOCAL 128u
+layout(local_size_x = 128) in;
+
+layout(std430, set = 0, binding = 0) buffer S0 { uint sin[];  };
+layout(std430, set = 0, binding = 1) buffer S1 { uint sout[]; };
+layout(std430, set = 0, binding = 2) buffer S2 { uint sums[]; };
+
+layout(push_constant) uniform PC { uint n; uint a; uint b; uint c; } pc;
+
+shared uint tmp[128];
+
+void main() {
+#ifdef SCAN_ADD
+    uint gid = gl_GlobalInvocationID.x;
+    if (gid >= pc.n) return;
+    sout[gid] += sums[gid / SCAN_LOCAL];
+#else
+    // NOT pnp_gid(): the block scan's `sums[gl_WorkGroupID.x]` write and the
+    // add pass's `sums[gid / 128]` read must agree on which block a thread is
+    // in, and under a 2-D fold `gl_WorkGroupID.x` is no longer the linear block
+    // index. The host therefore never folds a scan — `record_scan` asserts the
+    // block count is inside maxComputeWorkGroupCount[0], which it is by a wide
+    // margin: M + 1 is at most 155 649 buckets at the widest window this crate
+    // accepts, i.e. 1 217 blocks against a floor of 65 535.
+    uint gid = gl_GlobalInvocationID.x;
+    uint lid = gl_LocalInvocationID.x;
+    uint v = (gid < pc.n) ? sin[gid] : 0u;
+    tmp[lid] = v;
+    barrier();
+    for (uint d = 1u; d < SCAN_LOCAL; d <<= 1u) {
+        uint x = (lid >= d) ? tmp[lid - d] : 0u;
+        barrier();
+        tmp[lid] += x;
+        barrier();
+    }
+    uint incl = tmp[lid];
+    if (gid < pc.n) sout[gid] = incl - v;
+    if (lid == SCAN_LOCAL - 1u) sums[gl_WorkGroupID.x] = incl;
+#endif
+}

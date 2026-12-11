@@ -1,0 +1,171 @@
+# The documentation site: build it and publish it to GitHub Pages.
+#
+#   https://cardananium.github.io/party-night-prover/
+#
+# What the job builds (website/ holds the Docusaurus site and its scripts):
+#
+#   * the Rust API reference (rustdoc, website/scripts/rustdoc.sh),
+#   * the JavaScript API reference (TypeDoc, website/scripts/typedoc.sh),
+#   * the C ABI page, regenerated from pnp.h and compared with the committed
+#     docs/api/c-abi.md (website/scripts/c-abi.mjs --check),
+#   * the code of the guides: the blocks of the getting-started pages are regions
+#     of website/snippets/, and `npm run check-snippets` fails when a page is not
+#     what its snippets say (website/scripts/snippets.mjs --check) or when a
+#     TypeScript snippet does not type-check against the packages; the Rust
+#     snippets are compiled as an example of the crate pnp-doc-snippets,
+#   * the site itself, with onBrokenLinks, onBrokenAnchors and broken Markdown
+#     links all set to "throw" (website/docusaurus.config.ts), and, as the last
+#     step of `npm run build`, a check of every local link of the built site,
+#     the generated reference included (website/scripts/check-links.mjs).
+#
+# The job runs on the public tree, which has none of the private crates: the
+# crates it documents are the list in website/scripts/rustdoc.sh, all of them in
+# the export, and `cargo` is called with --locked against the Cargo.lock the
+# export carries.
+#
+# A pull request builds and checks everything and publishes nothing. A push to
+# main, a tag v* or a manual run also deploys.
+#
+# DRAFT, like ci.yml. Before it can pass:
+#
+#   * TODO(pin): every `uses:` below names a version tag, which can move. Pin each
+#     one to the full commit SHA of that release and keep the tag in a trailing
+#     comment (`uses: <action>@<sha> # v4`), as ci.yml asks. The actions to pin:
+#         actions/checkout@v4
+#         actions/setup-node@v4
+#         actions/configure-pages@v5
+#         actions/upload-pages-artifact@v3
+#         actions/deploy-pages@v4
+#         Swatinem/rust-cache@v2
+#   * Pages must be enabled for the repository with the source set to "GitHub
+#     Actions" (Settings, Pages). The github-pages environment restricts which
+#     branches and tags may deploy: allow main and the v* tags there, or the
+#     deploy job for a tag is refused.
+#
+# Conventions of every job: read-only token (the deploy job alone gets pages:
+# write and id-token: write), a timeout, `--locked` on the cargo call, release
+# debug info off, no secrets.
+
+name: docs
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "docs/**"
+      - "website/**"
+      - "packages/**"
+      - "rust/crates/host/pnp-ffi/include/**"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; a newer push waits for the running one rather than
+# cancelling it half way through an upload.
+concurrency:
+  group: docs-${{ github.event_name == 'pull_request' && github.head_ref || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Keep equal to the channel in rust-toolchain.toml.
+  RUST_TOOLCHAIN: "1.99.1"
+  NODE_VERSION: "24"
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            website/package-lock.json
+            packages/package-lock.json
+
+      - name: Install the site's dependencies
+        run: npm ci --prefix website --no-audit --no-fund
+
+      - name: The C ABI page is what pnp.h produces
+        working-directory: website
+        run: node scripts/c-abi.mjs --check
+
+      - name: Rust API reference
+        working-directory: website
+        env:
+          PNP_CARGO_FLAGS: --locked
+        run: bash scripts/rustdoc.sh
+
+      - name: JavaScript API reference
+        working-directory: website
+        run: bash scripts/typedoc.sh
+
+      # The packages were built by the step above. The blocks of the guides are
+      # regions of website/snippets/: the pages must say what the snippets say, and
+      # the TypeScript ones must type-check against what the packages ship.
+      - name: The guides show their snippets, and the snippets type-check
+        working-directory: website
+        run: |
+          npm test
+          npm run check-snippets
+
+      # The Rust blocks of the guides are regions of website/snippets/rust.rs,
+      # built as an example of pnp-doc-snippets; they must compile against the
+      # crates they show.
+      - name: Compile the Rust snippets of the guides
+        working-directory: rust
+        run: cargo check --locked -p pnp-doc-snippets --examples
+
+      # `npm run build` checks the pages' snippets first (prebuild) and, after the
+      # site is built, every local link of the output (postbuild), the generated
+      # rustdoc and TypeDoc reference included, so a dead link anywhere fails here.
+      - name: Build the site and check its links
+        working-directory: website
+        run: npm run build
+
+      - name: Cargo.lock unchanged
+        run: git diff --exit-code -- rust/Cargo.lock
+
+      # Pages exists only for a public repository on GitHub's free plan; a
+      # private one builds and checks the site and stops here.
+      - uses: actions/configure-pages@v5
+        if: ${{ !github.event.repository.private }}
+
+      - uses: actions/upload-pages-artifact@v3
+        if: ${{ !github.event.repository.private }}
+        with:
+          path: website/build
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && !github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

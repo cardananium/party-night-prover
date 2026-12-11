@@ -1,0 +1,469 @@
+/* "What it provides" (five cards of linked items) and "Capabilities beside Midnight's provers" (the
+   matrix and its sources). Infima tokens only; the accent is the site's, the two mark colours
+   are the figures' pair (green for available, amber for limited) in each mode. */
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- The groups ---------- */
+
+/* Five cards: three and two across where the column is wide, two across and then one where it
+   narrows. The column's own width decides, not the screen's, as the docs sidebar takes some. */
+.box {
+  container-type: inline-size;
+}
+
+.groups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+@container (min-width: 26rem) {
+  .groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .group:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (min-width: 40rem) {
+  .groups {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .group {
+    grid-column: span 2;
+  }
+
+  .group:nth-child(n + 4) {
+    grid-column: span 3;
+  }
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.9rem 1rem 0.95rem;
+  border: 1px solid var(--ifm-color-emphasis-200);
+  border-radius: 10px;
+  background: var(--ifm-background-surface-color);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.groupIcon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ifm-color-primary) 12%, transparent);
+  color: var(--ifm-color-primary);
+}
+
+.groupSvg {
+  width: 1.15rem;
+  height: 1.15rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.groupTitle {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.3;
+}
+
+.groupIntro {
+  margin: 0 0 0.3rem;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin: auto 0 0;
+  padding: 0.55rem 0 0;
+  border-top: 1px solid var(--ifm-color-emphasis-200);
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.itemSvg {
+  flex: none;
+  align-self: flex-start;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.18rem;
+  fill: none;
+  stroke: var(--ifm-color-emphasis-600);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- The comparison ---------- */
+
+.cmp {
+  --cap-yes: #15803d;
+  --cap-limited: #b45309;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  margin: 0;
+  padding: 1.1rem 1.2rem 1rem;
+  border: 1px solid var(--ifm-color-emphasis-200);
+  border-radius: 12px;
+  background: var(--ifm-background-surface-color);
+}
+
+:global([data-theme="dark"]) .cmp {
+  --cap-yes: #4ade80;
+  --cap-limited: #fbbf24;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.2rem;
+  font-size: 0.8rem;
+  color: var(--ifm-color-emphasis-800);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.table {
+  display: table;
+  width: 100%;
+  margin: 0;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
+.table thead {
+  background: none;
+}
+
+.table tr {
+  background: none !important;
+  border-top: 0;
+}
+
+.table th,
+.table td {
+  padding: 0.6rem 0.5rem;
+  border: 0;
+  vertical-align: middle;
+}
+
+.table tbody tr {
+  border-top: 1px solid var(--ifm-toc-border-color);
+}
+
+.colWide {
+  width: 38%;
+}
+
+.colMark {
+  width: 20.67%;
+}
+
+.colHead {
+  padding-top: 0.2rem;
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid var(--ifm-color-emphasis-300);
+  text-align: center;
+  vertical-align: bottom;
+}
+
+.colName {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ifm-color-emphasis-900);
+}
+
+.colDetail {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.table .ours {
+  background: color-mix(in srgb, var(--ifm-color-primary) 7%, transparent) !important;
+}
+
+.table thead .ours {
+  border-top: 3px solid var(--ifm-color-primary);
+  border-radius: 6px 6px 0 0;
+}
+
+.table thead .ours .colName {
+  color: var(--ifm-color-primary);
+}
+
+.rowHead {
+  padding-left: 0;
+  font-weight: 550;
+  text-align: left;
+  color: var(--ifm-color-emphasis-900);
+}
+
+.cell {
+  text-align: center;
+}
+
+.cellInner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.markLine {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.mark_yes {
+  border: 1px solid color-mix(in srgb, var(--cap-yes) 50%, transparent);
+  background: color-mix(in srgb, var(--cap-yes) 15%, transparent);
+  color: var(--cap-yes);
+}
+
+.mark svg {
+  width: 0.85rem;
+  height: 0.85rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mark_no {
+  color: var(--ifm-color-emphasis-600);
+  font-size: 1.1rem;
+  font-weight: 500;
+}
+
+.mark_limited {
+  padding: 0 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--cap-limited) 50%, transparent);
+  background: color-mix(in srgb, var(--cap-limited) 13%, transparent);
+  color: var(--cap-limited);
+}
+
+.noteRef {
+  align-self: flex-start;
+  margin-top: -0.35rem;
+  padding: 0 0.1rem;
+  font-size: 0.66rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.caption {
+  font-size: 0.7rem;
+  line-height: 1.25;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.more {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 0.35rem;
+  margin: -0.2rem 0 0;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: 999px;
+  background: none;
+  color: var(--ifm-color-primary);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.more:hover {
+  border-color: var(--ifm-color-primary);
+  background: color-mix(in srgb, var(--ifm-color-primary) 7%, transparent);
+}
+
+.more:focus-visible {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: 2px;
+}
+
+.moreChevron {
+  width: 0.9rem;
+  height: 0.9rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 150ms ease;
+}
+
+.moreOpen {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moreChevron {
+    transition: none;
+  }
+}
+
+.notesBlock {
+  padding-top: 0.2rem;
+  border-top: 1px solid var(--ifm-color-emphasis-200);
+}
+
+.notesTitle {
+  margin: 0.5rem 0 0.1rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.notes {
+  margin: 0;
+  padding-left: 1.3rem;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--ifm-color-emphasis-800);
+}
+
+.notes li {
+  margin-top: 0.55rem;
+  padding-left: 0.15rem;
+  scroll-margin-top: calc(var(--ifm-navbar-height) + 1rem);
+}
+
+.notes li::marker {
+  font-weight: 700;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.notes li:target {
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ifm-color-primary) 9%, transparent);
+  outline: 4px solid color-mix(in srgb, var(--ifm-color-primary) 9%, transparent);
+}
+
+.noteText,
+.noteFrom {
+  display: block;
+}
+
+.noteFrom {
+  margin-top: 0.1rem;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.notes code {
+  padding: 0 0.2rem;
+  font-size: 0.72rem;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .cmp {
+    padding: 0.9rem 0.75rem 0.8rem;
+  }
+
+  .table {
+    font-size: 0.8rem;
+  }
+
+  .table th,
+  .table td {
+    padding: 0.5rem 0.25rem;
+  }
+
+  .colWide {
+    width: 35%;
+  }
+
+  .colMark {
+    width: 21.67%;
+  }
+
+  .colName {
+    font-size: 0.7rem;
+  }
+
+  .colDetail {
+    font-size: 0.64rem;
+  }
+
+  .caption {
+    font-size: 0.64rem;
+  }
+
+  .mark_limited {
+    padding: 0 0.35rem;
+    font-size: 0.66rem;
+  }
+}

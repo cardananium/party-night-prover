@@ -1,0 +1,16 @@
+# The Rust toolchain every build of this repository uses: the pinned stable
+# release with the components and targets the build scripts need. The browser
+# module's threads variant is built with the nightly that scripts/build-wasm.sh
+# selects explicitly (cargo +<toolchain>: `nightly-2026-11-01`, or what PNP_WASM_NIGHTLY names),
+# which takes precedence over this file.
+[toolchain]
+channel = "1.99.1"
+profile = "minimal"
+components = ["rustfmt", "clippy", "rust-src"]
+targets = [
+  "aarch64-linux-android",
+  "x86_64-linux-android",
+  "aarch64-apple-ios",
+  "aarch64-apple-ios-sim",
+  "wasm32-unknown-unknown",
+]

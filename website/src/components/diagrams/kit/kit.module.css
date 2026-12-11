@@ -1,0 +1,382 @@
+/* The kit's drawings: cards, edges and notes in the site's colours, light and dark. */
+.figure {
+  --dg-accent: var(--ifm-color-primary);
+  --dg-box: var(--ifm-background-surface-color);
+  --dg-border: var(--ifm-color-emphasis-300);
+  --dg-line: var(--ifm-color-emphasis-600);
+  --dg-text: var(--ifm-color-emphasis-900);
+  --dg-muted: var(--ifm-color-emphasis-700);
+  container-type: inline-size;
+  margin: 1.5rem 0 2rem;
+}
+
+.canvas {
+  padding: 0.75rem 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--dg-accent) 12%, var(--ifm-color-emphasis-200));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--dg-accent) 4%, var(--ifm-background-color));
+}
+
+.wide,
+.narrow {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+  overflow: visible;
+}
+
+.narrow {
+  display: none;
+}
+
+@container (max-width: 36rem) {
+  .wide {
+    display: none;
+  }
+
+  .narrow {
+    display: block;
+  }
+}
+
+/* Cards */
+
+.box,
+.stack {
+  fill: var(--dg-box);
+  stroke: var(--dg-border);
+  stroke-width: 1;
+}
+
+.stack {
+  opacity: 0.7;
+}
+
+.accent .box {
+  stroke: color-mix(in srgb, var(--dg-accent) 70%, var(--dg-border));
+  stroke-width: 1.4;
+  fill: color-mix(in srgb, var(--dg-accent) 7%, var(--dg-box));
+}
+
+.kind_decision .box {
+  stroke: color-mix(in srgb, var(--dg-accent) 45%, var(--dg-border));
+  stroke-dasharray: none;
+}
+
+.diamond {
+  fill: var(--dg-box);
+  stroke: color-mix(in srgb, var(--dg-accent) 60%, var(--dg-border));
+  stroke-width: 1.2;
+}
+
+.kind_terminal .box {
+  fill: color-mix(in srgb, var(--ifm-color-emphasis-500) 9%, var(--dg-box));
+}
+
+.dot {
+  fill: var(--dg-text);
+}
+
+.ring {
+  fill: none;
+  stroke: var(--dg-text);
+  stroke-width: 1.5;
+}
+
+.kicker {
+  fill: var(--ifm-color-emphasis-600);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.title {
+  fill: var(--dg-text);
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.titleSmall {
+  font-size: 11.5px;
+}
+
+.subtitle {
+  fill: var(--dg-muted);
+  font-size: 11.5px;
+}
+
+.group rect {
+  fill: color-mix(in srgb, var(--dg-accent) 5%, transparent);
+  stroke: color-mix(in srgb, var(--dg-accent) 22%, var(--ifm-color-emphasis-200));
+  stroke-width: 1;
+}
+
+.group text {
+  fill: var(--ifm-color-emphasis-700);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Edges */
+
+.card,
+.edge,
+.edgeText,
+.seqNote {
+  transition: opacity 150ms ease;
+}
+
+.faded {
+  opacity: 0.3;
+}
+
+.hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 16;
+  pointer-events: stroke;
+}
+
+.line {
+  fill: none;
+  stroke: var(--dg-line);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke 150ms ease, stroke-width 150ms ease;
+}
+
+.dashed {
+  stroke-dasharray: 5 5;
+}
+
+.arrow path {
+  fill: var(--dg-line);
+}
+
+.arrowOn path {
+  fill: var(--dg-accent);
+}
+
+.edgeOn .line {
+  stroke: var(--dg-accent);
+  stroke-width: 2.2;
+}
+
+.on .box {
+  stroke: var(--dg-accent);
+  stroke-width: 2;
+}
+
+.labelBox {
+  fill: var(--dg-box);
+  opacity: 0.92;
+}
+
+.label {
+  fill: var(--ifm-color-emphasis-800);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.edgeOn .label {
+  fill: var(--dg-accent);
+}
+
+.badge {
+  fill: var(--dg-accent);
+}
+
+.badgeText {
+  fill: var(--ifm-background-surface-color);
+  font-size: 10.5px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+/* Lanes */
+
+.laneName {
+  fill: var(--dg-text);
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: opacity 150ms ease;
+}
+
+.track {
+  fill: color-mix(in srgb, var(--ifm-color-emphasis-500) 7%, transparent);
+  stroke: none;
+}
+
+.bar {
+  transition: opacity 150ms ease;
+}
+
+.barBox {
+  fill: var(--dg-box);
+  stroke: var(--dg-border);
+  stroke-width: 1;
+}
+
+.bar_active .barBox {
+  fill: color-mix(in srgb, var(--dg-accent) 16%, var(--dg-box));
+  stroke: color-mix(in srgb, var(--dg-accent) 70%, var(--dg-border));
+  stroke-width: 1.4;
+}
+
+.bar_idle .barBox {
+  fill: color-mix(in srgb, var(--ifm-color-emphasis-500) 7%, var(--dg-box));
+  stroke-dasharray: 4 3;
+}
+
+.barHatch {
+  stroke: none;
+}
+
+.hatch {
+  stroke: var(--ifm-color-emphasis-400);
+  stroke-width: 1.2;
+}
+
+.on .barBox {
+  stroke: var(--dg-accent);
+  stroke-width: 2;
+}
+
+.barText {
+  fill: var(--dg-text);
+  font-size: 11px;
+  font-weight: 500;
+  pointer-events: none;
+}
+
+.bar_idle .barText {
+  fill: var(--dg-muted);
+}
+
+.axis {
+  transition: opacity 150ms ease;
+}
+
+.axisText {
+  fill: var(--dg-muted);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+/* Sequences */
+
+.lifeline {
+  stroke: var(--ifm-color-emphasis-300);
+  stroke-width: 1;
+}
+
+.loop rect {
+  fill: none;
+  stroke: color-mix(in srgb, var(--dg-accent) 35%, var(--ifm-color-emphasis-300));
+  stroke-width: 1;
+}
+
+.loop text {
+  fill: var(--ifm-color-emphasis-700);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.seqNote rect {
+  fill: color-mix(in srgb, var(--dg-accent) 8%, var(--dg-box));
+  stroke: color-mix(in srgb, var(--dg-accent) 30%, var(--dg-border));
+  stroke-width: 1;
+}
+
+.seqNote text {
+  fill: var(--dg-text);
+  font-size: 11px;
+}
+
+/* Notes */
+
+.notes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0.35rem 1rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note {
+  margin: 0;
+}
+
+.noteButton {
+  display: flex;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.noteButton:hover,
+.noteOn .noteButton {
+  border-color: color-mix(in srgb, var(--dg-accent) 35%, transparent);
+  background: color-mix(in srgb, var(--dg-accent) 6%, transparent);
+}
+
+.noteButton:focus-visible {
+  outline: 2px solid var(--dg-accent);
+  outline-offset: 1px;
+}
+
+.noteBadge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-top: 0.1rem;
+  border-radius: 50%;
+  background: var(--dg-accent);
+  color: var(--ifm-background-surface-color);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.noteName {
+  display: block;
+  color: var(--dg-text);
+  font-weight: 600;
+}
+
+.noteText {
+  display: block;
+  color: var(--dg-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .edge,
+  .edgeText,
+  .seqNote,
+  .bar,
+  .laneName,
+  .axis,
+  .line,
+  .noteButton {
+    transition: none;
+  }
+}

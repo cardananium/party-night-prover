@@ -1,0 +1,61 @@
+# cargo-deny configuration (https://embarkstudios.github.io/cargo-deny/).
+#
+#   cargo deny --manifest-path rust/Cargo.toml --locked --config deny.toml check
+#
+# Written for cargo-deny 0.16 or newer (the `version = 2` configuration
+# format). The workspace is checked with its default features, for every
+# target.
+
+[advisories]
+version = 2
+# RustSec database at its default location, fetched on every run.
+yanked = "warn"
+ignore = [
+    # An advisory is ignored only with a reason, one entry per id:
+    #   { id = "RUSTSEC-0000-0000", reason = "not reachable: ..." },
+    { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5.5 is pinned (^0.5) by elliptic-curve 0.13 under k256/p256 0.13, which midnight-curves 0.3.1 needs for ZKIR's secp256k1 and P-256 values; the fix is 0.7.9. Reached only by contracts that use those curves, as a local timing channel while the witness is computed; no deployed circuit does" },
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 is pinned (^4.1.3) by midnight-curves 0.3.1; the flaw is the AVX-512 backend, which 4.x selects only when built with nightly on an AVX-512 x86_64 CPU. Native builds here use stable 1.99.1 and the nightly builds only wasm32, so the serial backend is used: not affected" },
+]
+
+[licenses]
+version = 2
+# A crate is accepted when its SPDX expression can be satisfied by this list.
+# A few Midnight crates declare their licence only through a `license-file`
+# (the standard Apache-2.0 text); cargo-deny recognises it from the file.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "Zlib",
+    "CDLA-Permissive-2.0",
+    "OpenSSL",
+    "MPL-2.0",
+    "CC0-1.0",
+    "Unlicense",
+    "BSL-1.0",
+    "0BSD",
+]
+confidence-threshold = 0.8
+
+[bans]
+# Two versions of one crate are expected here: the two proof lines link the
+# 0.7 and 0.8 generations of the Midnight crates side by side.
+multiple-versions = "warn"
+wildcards = "allow"
+highlight = "all"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# The two forks the workspace patches in (see [patch.crates-io] in
+# rust/Cargo.toml), named there by git revision.
+allow-git = [
+    "https://github.com/cardananium/blst",
+    "https://github.com/cardananium/midnight-zk",
+]

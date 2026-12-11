@@ -1,0 +1,75 @@
+[package]
+name = "pnp-metal"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "A Metal backend for the Apple GPU: BLS12-381 G1 multi-scalar multiplication on a sorted shared-bucket kernel, with device transforms, numerator windows, scratch limits and a prebuilt shader cache for phones"
+
+[dependencies]
+pnp-accel.workspace = true
+# The calibration probe lives beside the seam engine, in raw blst types, so it
+# serves every GPU backend rather than being reimplemented per platform.
+pnp-accel-core.workspace = true
+# The host's memory headroom, for the unified-memory budget.
+pnp-caps.workspace = true
+pnp-domain.workspace = true
+# The transform and window policy, the flight and the CPU oracle both native
+# backends share.
+pnp-gpu-native.workspace = true
+midnight-curves.workspace = true
+ff.workspace = true
+group.workspace = true
+sha2.workspace = true
+rayon = "1.10"
+# The hybrid probe times this host at construction, which needs sample points.
+rand.workspace = true
+rand_chacha.workspace = true
+
+# Apple only. The crate compiles to an empty module elsewhere so a workspace
+# build on Linux stays green.
+[target.'cfg(target_vendor = "apple")'.dependencies]
+metal = "0.33"
+objc = "0.2"
+
+[dev-dependencies]
+# The shared device checks of `tests/{ntt_flight,window}.rs`.
+pnp-gpu-native = { workspace = true, features = ["test-support"] }
+# The crate itself with its test levers (`tests/sorted_fold.rs`).
+pnp-metal = { path = ".", features = ["test-support"] }
+pnp-conformance = { path = "../../test/pnp-conformance", features = ["deployed"] }
+# The streamed MSM: the published SRS files as bases through the
+# paged reader, the resident-slice stream source, and — for the paged-prover
+# bench — the key index, the store and the budget.
+pnp-keygen.workspace = true
+pnp-store.workspace = true
+pnp-zk-params = { path = "../../tx/pnp-zk-params" }
+midnight-proofs.workspace = true
+midnight-zk-stdlib.workspace = true
+serde_json.workspace = true
+# For the proof-level concurrency measurement: whether a GPU still helps once
+# concurrent proofs have already saturated the CPU.
+pnp-workload = { path = "../../test/pnp-workload" }
+pnp-metrics = { path = "../../host/pnp-metrics" }
+rand.workspace = true
+rand_chacha.workspace = true
+libc.workspace = true
+
+[features]
+# Test hooks read from the environment, compiled only with this feature:
+# `PNP_METAL_FAULT=report` (every command buffer reports a fault after
+# completing, tests/fault.rs), `PNP_METAL_FAULT_AFTER_CHUNK`,
+# `PNP_METAL_FAULT_AFTER_STREAM_BLOCK`, and the mutation switches
+# `PNP_METAL_NO_STREAM` and `PNP_METAL_DISABLE_FUSED`. Off in every other build.
+fault-injection = []
+# `sorted::set_levers_for_test`, for the crate's own tests (turned on through
+# its dev-dependency on itself); not for a user of the crate.
+test-support = []
+
+# Compares the per-block default (`PNP_METAL_NO_STREAM=1`) with the stream.
+[lints.rust]
+# objc 0.2's macros test `feature = "cargo-clippy"` in the crate that calls them,
+# which clippy reports as an unexpected cfg value.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("cargo-clippy"))'] }

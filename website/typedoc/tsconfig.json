@@ -1,0 +1,9 @@
+{
+  "extends": "../../packages/tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": []
+  },
+  "include": ["../../packages/*/dist/*.d.ts", "../../packages/*/dist/*.d.mts"]
+}

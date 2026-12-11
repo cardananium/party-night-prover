@@ -1,0 +1,23 @@
+[package]
+name = "pnp-policy-abi"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "A C ABI over the capability probe and the policy, so a Swift, Kotlin, C++ or JavaScript host can inject what it knows about the device and read back a plan"
+
+[lib]
+# staticlib is the shipping form for both mobile platforms: an XCFramework
+# links the .a, and a JNI .so is produced by the NDK toolchain from the same
+# archive. `cdylib` is deliberately absent — adding it makes
+# `cargo build --target aarch64-apple-ios` fail on a machine with only Command
+# Line Tools, because linking a dylib needs the iOS SDK, and a crate type that
+# cannot be built here is a crate type nobody verified.
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+pnp-caps.workspace = true
+pnp-policy.workspace = true
+pnp-admit.workspace = true

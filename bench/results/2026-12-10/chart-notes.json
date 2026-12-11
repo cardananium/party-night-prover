@@ -1,0 +1,5 @@
+{
+  "browser-heavy-k19": { "upstream": { "outcome": "out-of-memory", "note": "trapped after 84 s with 4090 MiB of WebAssembly memory, within 6 MiB of wasm32's 4096 MiB (RuntimeError: unreachable, consistent with an allocation failure)" } },
+  "browser-heavy-k22": { "upstream": { "outcome": "did-not-finish", "note": "the page's fetch of the 3.6 GB key failed (Failed to fetch)" } },
+  "android-heavy-k22": { "upstream": { "outcome": "did-not-finish", "note": "the phone went offline" } }
+}

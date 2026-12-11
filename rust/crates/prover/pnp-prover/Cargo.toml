@@ -1,0 +1,90 @@
+[package]
+name = "pnp-prover"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The prover's create_proof, in a resident prover and a paged prover that streams every phase through a store under a memory budget: a transcription of midnight-proofs' prover over pnp-ir with the same transcript order and random draws"
+
+[dependencies]
+pnp-ir.workspace = true
+pnp-keygen.workspace = true
+pnp-lower.workspace = true
+# Both curve adapters, named: a build of this crate alone (the browser host)
+# has no dev-dependency to union `curves-v1` in for it.
+pnp-accel = { workspace = true, features = ["curves-v1", "curves-v2"] }
+pnp-domain.workspace = true
+# The paged prover's columns: `stream` reads and writes store columns.
+pnp-store.workspace = true
+pnp-metrics.workspace = true
+ff.workspace = true
+group.workspace = true
+rand_core.workspace = true
+rand_chacha.workspace = true
+rayon = "1"
+# The resume record's run fingerprint: the circuit shape and `k` hashed once per
+# proof. Already in every target's closure through pnp-store's journal.
+sha2.workspace = true
+# Named explicitly: the lowering, keygen and prover are only correct with the
+# features zk-stdlib turns on, and a lib-only build must not silently lose them.
+midnight-proofs = { workspace = true, features = ["circuit-params", "committed-instances"] }
+midnight-curves.workspace = true
+midnight-proofs-v1 = { workspace = true, features = ["circuit-params", "committed-instances"] }
+midnight-curves-v1.workspace = true
+
+# `--features mmap-alloc` installs pnp_alloc::Mmap as the global allocator of
+# the examples (bench_deployed --peak), for the per-allocator peak table. The
+# library itself never installs an allocator.
+[features]
+mmap-alloc = ["dep:pnp-alloc"]
+# The Vulkan backend of examples/bench_deployed --arm, on the desktops that have
+# it. Optional, so a plain `cargo test -p pnp-prover` compiles no kernel.
+gpu-arms = ["dep:pnp-vulkan"]
+# `stream::set_product_streams_for_test`, for the crate's own tests (turned on
+# through its dev-dependency on itself); not for a user of the crate.
+test-support = []
+
+[dependencies.pnp-alloc]
+workspace = true
+optional = true
+
+[target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
+pnp-vulkan = { path = "../../gpu/pnp-vulkan", optional = true, features = ["fast-spirv"] }
+
+[dev-dependencies]
+anyhow.workspace = true
+# The crate itself with its test hook (`tests/paged_peak.rs`,
+# `tests/paged_product_streams.rs`).
+pnp-prover = { path = ".", features = ["test-support"] }
+# The stand-in device of `tests/paged_device_flight.rs` and
+# `tests/paged_list_floor.rs`.
+pnp-flight-standin = { path = "../../test/pnp-flight-standin" }
+pnp-relation = { path = "../../test/pnp-relation" }
+pnp-workload.workspace = true
+pnp-zk-params = { path = "../../tx/pnp-zk-params" }
+pnp-zkir-vm = { path = "../pnp-zkir-vm" }
+midnight-zk-stdlib.workspace = true
+midnight-zk-stdlib-v1.workspace = true
+midnight-zkir = "=2.2.0"
+midnight-transient-crypto = "=2.2.0"
+midnight-serialize = "1.1.0"
+midnight-zswap = "=8.1.3"
+midnight-storage = "2.0"
+midnight-coin-structure = "2.0"
+midnight-ledger = { version = "=8.1.3", features = ["test-utilities"] }
+blake2b_simd.workspace = true
+flate2 = "1"
+pollster = "0.4"
+pnp-metrics.workspace = true
+pnp-accel-core.workspace = true
+# The `plan` arm of examples/bench_deployed: install what the policy chooses.
+pnp-caps.workspace = true
+pnp-policy.workspace = true
+rand.workspace = true
+sha2.workspace = true
+
+# The Metal backend of bench_deployed --arm.
+[target.'cfg(target_vendor = "apple")'.dev-dependencies]
+pnp-metal = { path = "../../gpu/pnp-metal" }

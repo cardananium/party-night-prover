@@ -1,0 +1,19 @@
+#version 450
+#include "msm_common.glsl"
+// A stream's block, for a commitment whose operands arrive a block at a time
+// and are not all resident: the block's buckets, as k_combine left them in
+// `bkt`, added into the stream's resident buckets. For this dispatch the
+// stream's two bucket buffers are bound where `outp` (the state after the
+// previous block, read) and `part` (the next state, written) normally sit;
+// nothing of the block's own pipeline is read through those two bindings here.
+// The windows are reduced once, at the end of the stream, by k_reduce over the
+// resident buffer bound as `bkt`. prev is never the same buffer as next, so a
+// block that fails leaves the last completed state intact.
+void main() {
+    uint b = pnp_gid();
+    if (b >= pc.a) return;              // pc.a = M
+    P1 acc;
+    P1_LOAD(outp, b, acc);
+    acc = p1_add(acc, load_bkt(b));
+    store_part(b, acc);
+}

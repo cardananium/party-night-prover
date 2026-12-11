@@ -1,0 +1,53 @@
+[package]
+name = "pnp-accel"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The MSM seam's typed face: one thin adapter per midnight-curves version over the single shared engine in pnp-accel-core"
+
+[features]
+# The 0.8 line alone is the default, so every single-line consumer
+# (`pnp-conformance`, `pnp-metal`, `pnp-vulkan`, `pnp-webgpu`, `pnp-ffi`)
+# builds exactly as it did before the split.
+default = ["curves-v2"]
+# midnight-curves 0.3.1, paired with midnight-proofs 0.8.3.
+curves-v2 = ["dep:midnight-curves"]
+# midnight-curves 0.2.0, paired with midnight-proofs 0.7.1 — the line the
+# deployed proof server runs.
+curves-v1 = ["dep:midnight-curves-v1"]
+#
+# THE SEAM PERIPHERY IS DELIBERATELY NOT A FEATURE HERE. It is one knob, and it
+# lives in `pnp-accel-core`'s `default` — the crate that owns the behaviour.
+# Forwarding it through this crate too would give the build two places to
+# disagree, and a consumer of the deployed line only depends on this crate with
+# `default-features = false` (to avoid pulling curves-v2) — the shape that would
+# silently drop the periphery from such a build.
+
+[dependencies]
+# Every backend, the registry, the thread policy and the observer live here, in
+# raw blst types, so they are compiled once and serve both curve versions.
+pnp-accel-core.workspace = true
+midnight-curves = { workspace = true, optional = true }
+midnight-curves-v1 = { workspace = true, optional = true }
+
+# `split::both` on wasm32, where a module cannot spawn a thread of its own:
+# one `rayon::join` on the pool pnp-accel-core's backends already run on (the
+# same crate, so the same global pool).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+rayon = "1.10"
+
+[dev-dependencies]
+ff.workspace = true
+group.workspace = true
+rand.workspace = true
+rand_chacha.workspace = true
+rayon = "1.10"
+
+# `tests/stream.rs` exercises both curve lines; without the 1.x line it has
+# nothing to compile against.
+[[test]]
+name = "stream"
+required-features = ["curves-v1"]

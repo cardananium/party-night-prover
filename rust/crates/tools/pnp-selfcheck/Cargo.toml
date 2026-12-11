@@ -1,0 +1,55 @@
+[package]
+name = "pnp-selfcheck"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "One binary that runs on macOS, Linux, Android and the iOS simulator and answers: does the memory machinery work here, and does a proof finish inside a budget"
+
+[[bin]]
+name = "pnp-selfcheck"
+path = "src/main.rs"
+
+[dependencies]
+# Deliberately narrow: this binary is cross-compiled for aarch64-linux-android,
+# aarch64-apple-ios-sim and a static aarch64-linux-musl executable, so it takes
+# no measurement framework, no GPU backend and no ledger crate.
+pnp-metrics.workspace = true
+pnp-alloc.workspace = true
+pnp-caps.workspace = true
+pnp-policy.workspace = true
+pnp-accel.workspace = true
+pnp-conformance.workspace = true
+pnp-keygen.workspace = true
+pnp-prover.workspace = true
+pnp-store.workspace = true
+pnp-workload = { workspace = true, features = ["deployed"] }
+pnp-zk-params = { path = "../../tx/pnp-zk-params" }
+pnp-zkir-vm = { path = "../../prover/pnp-zkir-vm" }
+
+# The deployed circuits (0.7 line) are rebuilt from the published artefacts
+# without `Deployed::prepare`, which reads the whole key and the SRS before the
+# first byte is proved: a k-sized allocation under the peak this binary exists to
+# report. The same versions pnp-workload's `deployed` feature already pulls in.
+midnight-zkir = "=2.2.0"
+midnight-transient-crypto = "=2.2.0"
+midnight-serialize = "1.1.0"
+midnight-zk-stdlib-v1.workspace = true
+midnight-proofs-v1 = { workspace = true, features = ["circuit-params", "committed-instances"] }
+midnight-curves-v1.workspace = true
+
+# The synthetic circuit (0.8 line).
+midnight-proofs.workspace = true
+midnight-curves.workspace = true
+
+blake2b_simd.workspace = true
+ff.workspace = true
+flate2 = "1"
+libc.workspace = true
+rand_chacha.workspace = true
+rand_core.workspace = true
+rayon = "1"
+serde_json.workspace = true
+sha2.workspace = true

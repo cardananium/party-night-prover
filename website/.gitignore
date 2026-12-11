@@ -1,0 +1,13 @@
+# Dependencies, build output and caches.
+/node_modules
+/build
+/.docusaurus
+/.cache-loader
+
+# The generated API reference: rustdoc and TypeDoc output (the C ABI page,
+# docs/api/c-abi.md, is committed). Regenerate with `npm run api`.
+/static/api/rust/
+/static/api/js/
+
+npm-debug.log*
+.DS_Store

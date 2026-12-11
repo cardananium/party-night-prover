@@ -1,0 +1,22 @@
+[package]
+name = "pnp-doc-snippets"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Compiles the Rust code blocks of the documentation site: the Rust guide shows regions of website/snippets/rust.rs, built here as an example, so the guide cannot drift from the API it describes"
+
+# Only the example below exists; the library is empty.
+[dev-dependencies]
+pnp-tx.workspace = true
+pnp-tx-v9.workspace = true
+pnp-artefacts.workspace = true
+pnp-accel-core.workspace = true
+# The ledger 8 key material type of the guide, at the version pnp-tx uses.
+midnight-transient-crypto = "=2.2.0"
+
+[[example]]
+name = "rust_guide"
+path = "../../../../website/snippets/rust.rs"

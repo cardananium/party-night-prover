@@ -1,0 +1,18 @@
+# The browser sessions of docs/benchmarks.md, in order: <arm> <input> <runs> [<options JSON>] [<timeout min>]
+# Run 0 of every session is the cold one; a Midnight session stops at its first failure
+# (a wasm out-of-memory is not retried). Each session is one hold of the machine lock.
+
+# One call of the heavy contract at k = 16, 19 and 22: this library at its defaults (WebGPU
+# where it wins its probe), the same with the GPU off, and Midnight's published wasm prover.
+# At k = 16, where both prove, the two arms alternate A B B A.
+ours      heavy-k16 6
+midnight  heavy-k16 3 null 30
+midnight  heavy-k16 3 null 30
+ours      heavy-k16 6
+ours      heavy-k16 6 {"gpu":false}
+ours      heavy-k19 6
+ours      heavy-k19 6 {"gpu":false}
+midnight  heavy-k19 2 null 30
+ours      heavy-k22 4 null 90
+ours      heavy-k22 3 {"gpu":false} 90
+midnight  heavy-k22 2 null 30

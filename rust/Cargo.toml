@@ -1,0 +1,205 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/test/pnp-workload",
+  "crates/host/pnp-metrics",
+  "crates/host/pnp-ffi",
+  "crates/test/pnp-conformance",
+  "crates/seam/pnp-accel",
+  "crates/seam/pnp-accel-core",
+  "crates/test/pnp-relation",
+  "crates/test/pnp-flight-standin",
+  "crates/test/pnp-doc-snippets",
+  "crates/tx/pnp-zk-params",
+  "crates/test/pnp-dual",
+  "crates/test/pnp-ledger9-fixtures",
+  "crates/test/pnp-fixtures",
+  "crates/host/pnp-alloc",
+  "crates/tools/pnp-selfcheck",
+  "crates/web/pnp-gpu-agent",
+
+  # The prover this workspace owns. midnight-proofs and midnight-curves are
+  # pristine crates.io dependencies, used as a frontend library (Circuit,
+  # ConstraintSystem, transcript, the curve); every proof this workspace makes
+  # goes through these crates.
+  "crates/prover/pnp-zkir-vm",
+  "crates/prover/pnp-zkir-v3-vm",
+  "crates/prover/pnp-ir",
+  "crates/prover/pnp-lower",
+  "crates/prover/pnp-keygen",
+  "crates/prover/pnp-prover",
+  "crates/prover/pnp-domain",
+  "crates/prover/pnp-store",
+
+  # The browser host. Every one of these builds for `wasm32-unknown-unknown`
+  # AND for the host, which is deliberate: the browser-facing logic — the
+  # journal framing, the pager's residency arithmetic, the policy's feasibility
+  # verdict — is exercised by `cargo test --workspace` on the host, where there
+  # is a test runner. Only the parts that genuinely cannot exist off the
+  # target (`memory.size`, the OPFS import namespace) are behind a `cfg`.
+  "crates/web/pnp-wasm",
+  "crates/web/pnp-web",
+  "crates/plan/pnp-caps",
+  "crates/plan/pnp-policy",
+  "crates/plan/pnp-policy-abi",
+  "crates/plan/pnp-admit",
+  "crates/plan/pnp-budget",
+  "crates/gpu/pnp-gpu-native",
+  "crates/gpu/pnp-metal",
+  "crates/gpu/pnp-vulkan",
+  "crates/gpu/pnp-webgpu",
+
+  # The transaction API. pnp-tx is the provider (upstream's
+  # Transaction::prove over our paged contexts) and the proof server's wire
+  # format; pnp-proof-server is the HTTP shim over it.
+  "crates/tx/pnp-tx",
+  "crates/tx/pnp-tx-v9",
+  "crates/tx/pnp-proof-server",
+  # pnp-artefacts: the manifest, the fetcher, the resolver, the key index.
+  "crates/tx/pnp-artefacts",
+  # pnp-tx-host: only the keys framing every host shares (`encode_keys` /
+  # `decode_keys`, `Walked`, `ProvingKeyMaterial`); the walk itself is
+  # pnp-tx's, and pnp-wasm runs `pnp_tx::Prover` on its OpfsHost.
+  "crates/tx/pnp-tx-host",
+]
+
+[workspace.package]
+edition = "2021"
+license = "Apache-2.0"
+rust-version = "1.85"
+repository = "https://github.com/cardananium/party-night-prover"
+authors = ["The Party Night Prover authors"]
+# No crate is published to crates.io; the workspace is built from source.
+publish = false
+
+# Pinned to the *published* Midnight crates on purpose. Those are what
+# midnight-ledger and the deployed network use, so they define the proofs we
+# must stay bit-compatible with. Tracking `main` is a separate, explicit
+# exercise: it carries unpublished prover work and a different lookup
+# argument, so its proofs are not what a deployed verifier accepts.
+#
+# `bench-internal` is deliberately NOT enabled here: it pulls criterion into
+# midnight-proofs, and pnp-ffi links into a mobile static library. A crate that
+# needs it asks for it in its own manifest.
+[workspace.dependencies]
+anyhow = "1"
+# The 0.8 line: what ledger-9.x's zkir-v3 circuits prove on, and the line every
+# golden in `pnp-conformance/goldens/proofs.txt` was recorded against.
+midnight-proofs = "=0.8.3"
+midnight-curves = "=0.3.1"
+midnight-circuits = "=7.3.0"
+midnight-zk-stdlib = "=2.4.0"
+
+# The 0.7 line: what ledger-8.1.0 — the ledger-8 line, behind proof-server-8.1.0
+# — resolves (and 8.1.3, which this workspace builds with, resolves the same), and therefore what zswap/{spend,output} and dust/spend must be
+# proved with for a ledger-8 verifier to accept them. The two lines are not
+# interchangeable: 0.8.2 sorts the query order by point-set length in both
+# `multi_open` (prover, poly/kzg/mod.rs:139) and `multi_prepare` (verifier,
+# :266) and 0.7.1 does neither, so each verifier rejects the other's bytes —
+# executed in `crates/test/pnp-dual/tests/two_lines.rs`.
+#
+# Renamed dependencies, not renamed packages. The package on disk is still
+# called `midnight-proofs`; only the key by which this workspace refers to it
+# differs. The packages themselves come from crates.io, unpatched.
+#
+# `=` pins on purpose. `"6.1.0"` means `^6.1.0`, and 6.3.0 exists — the first
+# resolve of the dual workspace silently took circuits 6.2.0 and zk-stdlib 1.2.0
+# instead of the pair `ledger-8.1.0` actually resolves. On a project whose whole
+# point is producing the bytes a specific deployed verifier accepts, a caret is
+# a bug.
+midnight-proofs-v1 = { package = "midnight-proofs", version = "=0.7.3" }
+midnight-curves-v1 = { package = "midnight-curves", version = "=0.2.1" }
+midnight-circuits-v1 = { package = "midnight-circuits", version = "=6.3.0" }
+midnight-zk-stdlib-v1 = { package = "midnight-zk-stdlib", version = "=1.3.0" }
+
+# Ledger 9 frontend. Proof math stays on the existing 0.8 prover.
+midnight-ledger-v9 = { version = "=1.0.2", default-features = false }
+midnight-zkir-v3 = { package = "midnight-zkir", version = "=3.2.1" }
+midnight-transient-crypto-v3 = { package = "midnight-transient-crypto", version = "=3.1.0" }
+midnight-base-crypto-v3 = { package = "midnight-base-crypto", version = "=1.1.1" }
+pnp-zkir-v3-vm = { path = "crates/prover/pnp-zkir-v3-vm" }
+
+pnp-workload = { path = "crates/test/pnp-workload" }
+pnp-fixtures = { path = "crates/test/pnp-fixtures" }
+pnp-metrics = { path = "crates/host/pnp-metrics" }
+pnp-accel = { path = "crates/seam/pnp-accel" }
+pnp-accel-core = { path = "crates/seam/pnp-accel-core" }
+pnp-relation = { path = "crates/test/pnp-relation" }
+pnp-alloc = { path = "crates/host/pnp-alloc" }
+pnp-web = { path = "crates/web/pnp-web" }
+pnp-conformance = { path = "crates/test/pnp-conformance" }
+pnp-caps = { path = "crates/plan/pnp-caps" }
+pnp-policy = { path = "crates/plan/pnp-policy" }
+pnp-admit = { path = "crates/plan/pnp-admit" }
+pnp-budget = { path = "crates/plan/pnp-budget" }
+pnp-gpu-native = { path = "crates/gpu/pnp-gpu-native" }
+pnp-metal = { path = "crates/gpu/pnp-metal" }
+pnp-vulkan = { path = "crates/gpu/pnp-vulkan" }
+pnp-webgpu = { path = "crates/gpu/pnp-webgpu" }
+pnp-ir = { path = "crates/prover/pnp-ir" }
+pnp-lower = { path = "crates/prover/pnp-lower" }
+pnp-keygen = { path = "crates/prover/pnp-keygen" }
+pnp-prover = { path = "crates/prover/pnp-prover" }
+pnp-domain = { path = "crates/prover/pnp-domain" }
+pnp-store = { path = "crates/prover/pnp-store" }
+pnp-tx = { path = "crates/tx/pnp-tx" }
+pnp-tx-v9 = { path = "crates/tx/pnp-tx-v9" }
+pnp-artefacts = { path = "crates/tx/pnp-artefacts" }
+pnp-tx-host = { path = "crates/tx/pnp-tx-host" }
+
+ff = "0.13"
+group = "0.13"
+rand = "0.8"
+rand_core = { version = "0.6", features = ["getrandom"] }
+rand_chacha = "0.3"
+blake2b_simd = "1"
+sha2 = "0.10"
+criterion = "0.7"
+libc = "0.2"
+# The capability probe and the plan are the one thing that crosses the host
+# boundary as text: a JavaScript embedder injects the ten facts a wasm module
+# cannot read for itself, and reads a plan back. Both directions are JSON.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# What ships: no debug information and the symbols stripped from linked
+# artefacts (a static library keeps its symbol table; the iOS build strips its
+# debug sections). Symbolised profiles and crash traces come from the
+# `profiling` profile below, which differs only in keeping line tables.
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+debug = 0
+strip = "debuginfo"
+
+[profile.profiling]
+inherits = "release"
+debug = 1
+strip = "none"
+
+[profile.bench]
+inherits = "release"
+
+
+# blst with lazy-carry Montgomery multiplication for 32-bit limbs (wasm32).
+# A git dependency on the project's public fork of supranational/blst (branch
+# wasm32-mont, pinned by revision); cargo finds the crate, blst's Rust
+# bindings, inside that repository, and their build script finds the C sources
+# two levels up from the crate manifest when the packaged `blst/` subdirectory
+# is absent, so no vendored copy is needed. Native targets still take blst's
+# assembly and are unaffected.
+[patch.crates-io]
+blst = { git = "https://github.com/cardananium/blst", rev = "75b2d6a3ed33539885563319ac92fb12500572e5" }
+# midnight-curves 0.3.1 with the scalar field's addition, subtraction and
+# negation on aarch64 as blst's own instructions (add_mod_256, sub_mod_256,
+# cneg_mod_256) in inline assembly instead of calls to blst_fr_add, blst_fr_sub
+# and blst_fr_cneg: the same limbs for every input. The NTT butterfly is one
+# multiplication, one addition and one subtraction; without the two calls a
+# 2^22 transform takes about a fifth less on a Galaxy S23 and about a twelfth
+# less on an M3 Max. A git dependency on the project's public fork
+# of Midnight's midnight-zk (branch curves-blst-asm, based on the commit
+# midnight-curves 0.3.1 was published from, pinned by revision); cargo finds
+# the package in curves/ of that repository. Other targets are unchanged. The
+# v1 line's midnight-curves 0.2.1 is not patched.
+midnight-curves = { git = "https://github.com/cardananium/midnight-zk", rev = "1083c7f4a73adbddca328e172051177f36a82ffc" }

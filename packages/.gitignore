@@ -1,0 +1,15 @@
+node_modules/
+*/dist/
+*/node_modules/
+# Build outputs copied in from scripts/build-wasm.sh and scripts/build-rust.sh. Never
+# committed: the wasm is 3.3 MiB, the goldens are read from the crate that
+# owns them, and a stale copy in git is a byte-identity claim nobody checked.
+*/assets/
+react-native/ios/Pnp.xcframework/
+react-native/android/src/main/jniLibs/
+# The example extension is built in place by `node chrome/example/build.mjs`
+# (pnp-copy-assets + the fixtures + the merged manifest + a default config).
+chrome/example/pnp/
+chrome/example/fixtures/
+chrome/example/manifest.json
+chrome/example/config.json

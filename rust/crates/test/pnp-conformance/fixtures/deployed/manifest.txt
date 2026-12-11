@@ -1,0 +1,13 @@
+# pnp-conformance/fixtures/deployed — the pins of the three deployed circuits' preimages
+# (tagged_serialize of the ProofPreimage the proof server receives). The bytes are not in
+# the repository: they are made from the ledger's own recipes (midnight-zswap 8.1.0 for
+# zswap, midnight-ledger 8.1.0's test state for dust; fixed seeds) into the fixture
+# cache's conformance/deployed by
+#   cargo run --release -p pnp-conformance --features tx --example fixtures -- --deployed <cache>/conformance/deployed
+# which ci/fetch-fixtures.sh runs and then checks against the lines below.
+# goldens/deployed.txt holds the proofs' digests.
+#
+# path bytes sha256
+dust-spend.preimage 1081 3abba6903c5dae0b0bc1229622bcc93f9e98fb21252805545c4b57869ae718a3
+zswap-output.preimage 380 6783349fedac4fec67c866fb6b53845c06ae1a1e2c8ec858abc331b894c3a992
+zswap-spend.preimage 528 a6b97b303207d9dc14a8675bcab56ef65d7eedae0d9757fe367e7924d9190822

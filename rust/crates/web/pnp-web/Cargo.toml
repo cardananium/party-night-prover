@@ -1,0 +1,21 @@
+[package]
+name = "pnp-web"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Browser memory-management layer: a crash-survivable journal and an explicit OPFS-backed spill pager, for a host where memory.grow is one-way and the killer gives no signal."
+
+[features]
+default = ["std"]
+# `std` gives the file-backed and in-memory `Blob`s, which is how the whole
+# crate is unit-tested off-browser. The wasm build keeps it too (this target has
+# std), but the OPFS `Blob` needs nothing from it.
+std = []
+
+[target.'cfg(unix)'.dev-dependencies]
+# Only the `tx_kill` example needs it — it forks and SIGKILLs a child to prove
+# the journal survives a kill the process never sees coming.
+libc.workspace = true

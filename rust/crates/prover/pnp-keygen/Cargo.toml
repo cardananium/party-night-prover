@@ -1,0 +1,46 @@
+[package]
+name = "pnp-keygen"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Proving and verifying keys generated through the prover's own synthesis and the MSM seam, serialised in midnight-proofs' format, and the persistent key index the paged prover reads"
+
+[dependencies]
+pnp-ir.workspace = true
+pnp-lower.workspace = true
+# Both curve adapters, named: a build of this crate alone (the browser host)
+# has no dev-dependency to union `curves-v1` in for it.
+pnp-accel = { workspace = true, features = ["curves-v1", "curves-v2"] }
+pnp-domain.workspace = true
+# The key index: `install.rs` writes the key's columns into a `pnp_store::Store`
+# a column at a time.
+pnp-store.workspace = true
+ff.workspace = true
+group.workspace = true
+blake2b_simd.workspace = true
+rayon = "1"
+rand_core.workspace = true
+# Named explicitly: the lowering, keygen and prover are only correct with the
+# features zk-stdlib turns on, and a lib-only build must not silently lose them.
+midnight-proofs = { workspace = true, features = ["circuit-params", "committed-instances"] }
+midnight-curves.workspace = true
+midnight-proofs-v1 = { workspace = true, features = ["circuit-params", "committed-instances"] }
+midnight-curves-v1.workspace = true
+
+[dev-dependencies]
+pnp-relation = { path = "../../test/pnp-relation" }
+# `deployed` for `tests/install.rs`: the streamed install of the shipped keys.
+pnp-workload = { workspace = true, features = ["deployed"] }
+pnp-zk-params = { path = "../../tx/pnp-zk-params" }
+midnight-zk-stdlib.workspace = true
+midnight-zk-stdlib-v1.workspace = true
+midnight-zkir = "=2.2.0"
+midnight-transient-crypto = "=2.2.0"
+midnight-serialize = "1.1.0"
+flate2 = "1"
+pollster = "0.4"
+rand.workspace = true
+rand_chacha.workspace = true

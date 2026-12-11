@@ -1,0 +1,28 @@
+#version 450
+#include "msm_common.glsl"
+
+// One thread owns a global block of 16^level partial slots. It folds only
+// the bucket of its first slot, stopping at the bucket's end. At the next
+// level those sums are 16^(level-1) apart. Blocks are disjoint within a
+// dispatch; the host inserts a compute barrier between levels.
+// Short runs are untouched by every level and by combine's stride walk.
+void main() {
+    uint gid = pnp_gid();
+    uint M = pc.a, step = pc.b, min_run = pc.c;
+    if (gid > 0xffffffffu / step) return;
+    uint s = gid * step;
+    if (s >= taskoff[M]) return;
+    uint lo = 0u, hi = M;
+    while (hi - lo > 1u) {
+        uint mid = (lo + hi) >> 1;
+        if (taskoff[mid] <= s) lo = mid; else hi = mid;
+    }
+    uint end_bucket = taskoff[lo + 1u];
+    if (end_bucket - taskoff[lo] <= min_run) return;
+    uint end = s + min(step, end_bucket - s);
+    uint below = step >> 4u;
+    if (end - s <= below) return;
+    P1 acc = load_part(s);
+    for (uint offset = below; offset < end - s; offset += below) acc = p1_add(acc, load_part(s + offset));
+    store_part(s, acc);
+}

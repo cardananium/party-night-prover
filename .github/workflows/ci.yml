@@ -1,0 +1,791 @@
+# Pull-request and main-branch checks.
+#
+# DRAFT. This workflow cannot pass yet. Before it can:
+#
+#   * Every `uses:` below names a version tag, which can move. Pin each one to
+#     the full commit SHA of that release and keep the tag in a trailing
+#     comment (`uses: <action>@<sha> # v4`). The actions to pin:
+#         actions/checkout@v4
+#         actions/cache@v4
+#         actions/setup-node@v4
+#         actions/setup-java@v4
+#         gradle/actions/wrapper-validation@v4
+#         actions/upload-artifact@v4
+#         actions/download-artifact@v4
+#         Swatinem/rust-cache@v2
+#         taiki-e/install-action@v2
+#         nttld/setup-ndk@v1
+#   * The files named below must exist at the paths used here; the build
+#     scripts are referenced where they live now.
+#   * `cargo fmt --check` fails until the tree has been formatted once with the
+#     configuration in rustfmt.toml.
+#   * Whether the older .github/workflows/conformance.yml stays beside this file
+#     or is retired once this one is green is a maintainer decision; the two
+#     overlap.
+#
+# Conventions of every job: read-only token, a timeout, `--locked` on every
+# cargo call this file makes (the repository's own scripts call cargo without
+# it, so those jobs end by checking that Cargo.lock did not change), release
+# debug info off, no secrets, nothing that runs on a fork's pull request needs
+# one.
+#
+# The test and byte-gate jobs build the release profile with the three
+# overrides in `env` below. They stand for a lighter profile that a later change
+# can add to rust/Cargo.toml:
+#
+#     [profile.ci]
+#     inherits = "release"
+#     lto = false
+#     codegen-units = 16
+#     debug = 0
+#
+# and these jobs would then say `--cargo-profile ci` instead of setting the
+# overrides. The proofs are byte-identical under either, and a scheduled run of
+# the same gates on the full release profile is what keeps that true.
+#
+# Not run here, by design: tests that need a physical GPU or a phone, anything
+# that measures time, and proofs at large k. A check that cannot run in CI
+# should say so in its output rather than pass silently. The slower and wider
+# checks (the real release profile, the threads modules, the Android emulator,
+# the React Native example's build, the iOS simulator) run on a schedule in
+# nightly.yml, and a tag v<version> runs release.yml.
+
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The toolchain every job installs. Keep it equal to the channel in
+  # rust-toolchain.toml when that file exists.
+  RUST_TOOLCHAIN: "1.99.1"
+  NODE_VERSION: "24"
+  ANDROID_NDK_VERSION: r27c
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_RELEASE_DEBUG: "0"
+  RUST_BACKTRACE: "1"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Format, lint, dependency policy, shell scripts, publication scan, script
+  # tests.
+  # ---------------------------------------------------------------------------
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update \
+            --component rustfmt --component clippy --target wasm32-unknown-unknown
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: cargo fmt --check
+        working-directory: rust
+        run: cargo fmt --check
+
+      # `--all-features` does not work for this workspace (a feature may need a
+      # vendor SDK or a platform the runner does not have), so clippy runs once
+      # per feature set that is supported on Linux. Metal and iOS code is linted
+      # by the lint-macos job.
+      - name: clippy, default features
+        working-directory: rust
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: clippy, C ABI with the system allocator
+        working-directory: rust
+        run: cargo clippy -p pnp-ffi --no-default-features --all-targets --locked -- -D warnings
+
+      - name: clippy, C ABI with the Vulkan backend
+        working-directory: rust
+        run: cargo clippy -p pnp-ffi --features vulkan --all-targets --locked -- -D warnings
+
+      - name: clippy, C ABI with the measurement entries
+        working-directory: rust
+        run: cargo clippy -p pnp-ffi --features bench --all-targets --locked -- -D warnings
+
+      # The Vulkan crate's fault-variants feature compiles shader mutants at build
+      # time, which needs glslc and spirv-opt. The tools come after the steps
+      # above so that those keep building against the checked-in SPIR-V.
+      - name: Install the shader tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends glslc spirv-tools
+
+      - name: clippy, backends with their fault-injection and portable features
+        working-directory: rust
+        run: |
+          cargo clippy -p pnp-vulkan --features fault-injection,fault-variants --all-targets \
+            --locked -- -D warnings
+          cargo clippy -p pnp-webgpu --features fault-variants,portable-blst --all-targets \
+            --locked -- -D warnings
+
+      - name: clippy, store with the SIMD cipher
+        working-directory: rust
+        run: cargo clippy -p pnp-store --features seal-simd --all-targets --locked -- -D warnings
+
+      - name: clippy, the module's stand build on the host
+        working-directory: rust
+        run: cargo clippy -p pnp-wasm --features stand --all-targets --locked -- -D warnings
+
+      - name: clippy, the WebAssembly modules
+        working-directory: rust
+        run: |
+          cargo clippy -p pnp-wasm -p pnp-gpu-agent --lib \
+            --target wasm32-unknown-unknown --locked -- -D warnings
+          cargo clippy -p pnp-wasm --features seal-simd --lib \
+            --target wasm32-unknown-unknown --locked -- -D warnings
+          cargo clippy -p pnp-wasm --features stand --lib \
+            --target wasm32-unknown-unknown --locked -- -D warnings
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+
+      - name: cargo deny
+        run: cargo deny --manifest-path rust/Cargo.toml --locked --config deny.toml check
+
+      # THIRD_PARTY.md lists every crate in rust/Cargo.lock with its licence;
+      # a dependency change regenerates it (python3 scripts/third-party.py).
+      - name: THIRD_PARTY.md matches Cargo.lock
+        # cargo metadata, which the script reads offline, needs every platform's
+        # crates; the steps above fetched only those of the targets they built.
+        run: |
+          cargo fetch --manifest-path rust/Cargo.toml --locked
+          python3 scripts/third-party.py --check
+
+      # shellcheck is part of the runner image. The first run will list what the
+      # existing scripts need; fix the findings or disable a check on the line
+      # with a `# shellcheck disable=SCxxxx` and the reason.
+      - name: shellcheck
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck --severity=warning
+
+      - name: Script tests
+        run: python3 -m unittest discover -s ci/tests -v
+
+  lint-macos:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update \
+            --component clippy --target aarch64-apple-ios --target aarch64-apple-ios-sim
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: lint-macos
+
+      - name: clippy, the Metal backend and its fault-injection feature
+        working-directory: rust
+        run: |
+          cargo clippy -p pnp-metal --all-targets --locked -- -D warnings
+          cargo clippy -p pnp-metal --features fault-injection --all-targets --locked -- -D warnings
+
+  # ---------------------------------------------------------------------------
+  # The Midnight-derived test fixtures. The repository keeps only their pins;
+  # ci/fetch-fixtures.sh generates them (the ledger crates' builders and recipes,
+  # keygen over the network's SRS, the proof server's exchanges recorded from its
+  # containers in docker) into a cache keyed by the pins, so this job makes them
+  # once per change of a pin and every job that needs them restores the cache
+  # (.github/actions/fixtures), with PNP_REQUIRE_FIXTURES=1: a missing fixture
+  # fails a test instead of skipping it.
+  # ---------------------------------------------------------------------------
+  fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: fixtures
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/midnight/zk-params
+          key: zk-params-${{ hashFiles('rust/crates/tx/pnp-artefacts/manifests/*.json', 'ci/fetch-artefacts.sh') }}
+
+      - name: Fetch the network artefacts
+        run: ci/fetch-artefacts.sh
+
+      - uses: ./.github/actions/fixtures
+
+  # ---------------------------------------------------------------------------
+  # The WebAssembly module and the byte gate for the browser host. The packages
+  # job takes the module from here: the packages' tests skip silently without
+  # it, so they must not run before it exists.
+  # ---------------------------------------------------------------------------
+  wasm-gate:
+    needs: fixtures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update \
+            --target wasm32-unknown-unknown
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target-wasm
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      # The module build runs `cargo --offline`, so every crate it needs,
+      # including the ones for the ledger generation under test, is fetched
+      # first.
+      - name: Fetch crates
+        run: cargo fetch --locked --manifest-path rust/Cargo.toml
+
+      - name: Report the WebAssembly toolchain
+        run: scripts/build-wasm.sh --check
+
+      - name: Build the host module
+        run: scripts/build-wasm.sh host
+
+      # The gates below prove the golden circuits and seeded transactions, which
+      # only the stand build carries (the host module is the product's, and what
+      # the packages ship).
+      - name: Build the stand module
+        run: scripts/build-wasm.sh stand
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/midnight/zk-params
+          key: zk-params-${{ hashFiles('rust/crates/tx/pnp-artefacts/manifests/*.json', 'ci/fetch-artefacts.sh') }}
+
+      - name: Fetch the network artefacts
+        run: ci/fetch-artefacts.sh
+
+      - uses: ./.github/actions/fixtures
+        with:
+          sets: conformance/tx
+
+      # Node can hang at exit under load; every node run is bounded.
+      - name: Worker, argument-validation and admission tests
+        run: timeout --kill-after=30 900 node --test e2e/node/tests/*.test.mjs
+
+      - name: A proof produced in the module is byte-identical to the native one
+        run: timeout --kill-after=30 1800 node e2e/node/gate.mjs
+
+      - name: Cargo.lock unchanged
+        run: git diff --exit-code -- rust/Cargo.lock
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wasm-out
+          path: web/out/*.wasm
+          retention-days: 1
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # The JavaScript packages: type checks, their tests, the native-export check
+  # and the C++ tests of the React Native module.
+  # ---------------------------------------------------------------------------
+  packages:
+    needs: [fixtures, wasm-gate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: packages/package-lock.json
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: wasm-out
+          path: web/out
+
+      # The package tests prove the ledger 8 and ledger 9 fixtures.
+      - uses: ./.github/actions/fixtures
+        with:
+          sets: conformance/tx ledger9
+
+      - name: Install dependencies
+        run: npm ci --prefix packages
+
+      - name: Type check
+        run: npm run typecheck --prefix packages
+
+      - name: Package tests
+        run: timeout --kill-after=30 1200 npm test --prefix packages
+
+      - name: Native export and build-path checks
+        run: |
+          timeout --kill-after=30 300 node --test packages/scripts/check-native-exports.test.mjs \
+            packages/scripts/check-no-home-paths.test.mjs
+
+      - name: C++ tests of the React Native module
+        run: |
+          packages/scripts/cpp-codec-test.sh
+          packages/scripts/cpp-build-test.sh
+          bash packages/scripts/cpp-key-store-test.sh
+
+      # @cardananium/prover-react-native-src packs: the workspace cut to pnp-ffi's
+      # crates resolves with --locked, every entry of its lock is the repository's,
+      # the packed files are the staged ones and none names a path of this runner.
+      # Building the app from it is nightly.yml's (react-native-src-*).
+      - name: Install the Rust toolchain
+        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+
+      - name: Pack the React Native -src package
+        run: |
+          npm run build --prefix packages --workspace @cardananium/prover-core --workspace @cardananium/prover-react-native
+          node packages/scripts/pack-react-native-src.mjs --out "$RUNNER_TEMP/rn-src" --json
+
+  # ---------------------------------------------------------------------------
+  # Rust tests, sharded. Proof tests are only worth running optimised, so these
+  # use the release profile with the lighter overrides described at the top.
+  # Tests that take long (large k, the goldens) belong to the byte-gate job and
+  # to scheduled runs: exclude them here with a nextest filter or with
+  # `default-filter` in a nextest profile kept in .config/nextest.toml.
+  # ---------------------------------------------------------------------------
+  test:
+    needs: fixtures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      # A runner has no GPU and the gates for it run elsewhere. If a fetched
+      # artefact is missing, the gate that needs it skips by name; with the
+      # artefacts fetched below these two variables change nothing.
+      PNP_ALLOW_NO_GPU: "1"
+      PNP_ALLOW_NO_ARTEFACTS: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: test
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/midnight/zk-params
+          key: zk-params-${{ hashFiles('rust/crates/tx/pnp-artefacts/manifests/*.json', 'ci/fetch-artefacts.sh') }}
+
+      - name: Fetch the network artefacts
+        run: ci/fetch-artefacts.sh
+
+      - uses: ./.github/actions/fixtures
+
+      - name: Tests, shard ${{ matrix.shard }} of 4
+        working-directory: rust
+        run: |
+          cargo nextest run --workspace --release --locked --no-fail-fast \
+            --partition count:${{ matrix.shard }}/4
+
+      # nextest does not run doctests, and two test binaries of the C ABI have to
+      # run against the system allocator as well as the bundled one.
+      - name: Doctests and system-allocator ABI tests
+        if: matrix.shard == 1
+        working-directory: rust
+        run: |
+          cargo test --release --locked --workspace --doc
+          cargo test --release --locked -p pnp-ffi --no-default-features \
+            --test allocator_plan --test allocator_bytes
+
+      # The measurement entries of the C ABI (pnp_bench.h) and the module's stand
+      # exports are features the default build leaves out; their tests run here.
+      - name: C ABI measurement entries and the module's stand
+        if: matrix.shard == 2
+        working-directory: rust
+        run: |
+          cargo test --release --locked -p pnp-ffi --features bench
+          cargo test --release --locked -p pnp-wasm --features stand
+
+  # ---------------------------------------------------------------------------
+  # The byte gate on both architectures. blst takes different assembly paths on
+  # x86_64 and aarch64, and the same committed goldens must hold on both; the
+  # Linux x86_64 side is covered by the sharded tests above.
+  # ---------------------------------------------------------------------------
+  byte-gate:
+    needs: fixtures
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, macos-26]
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: byte-gate-${{ matrix.os }}
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/midnight/zk-params
+          key: zk-params-${{ hashFiles('rust/crates/tx/pnp-artefacts/manifests/*.json', 'ci/fetch-artefacts.sh') }}
+
+      - name: Fetch the network artefacts
+        run: ci/fetch-artefacts.sh
+
+      - uses: ./.github/actions/fixtures
+        with:
+          sets: conformance/tx conformance/deployed
+
+      - name: Byte gate
+        run: ci/byte-gate.sh
+
+      - name: Cargo.lock unchanged
+        run: git diff --exit-code -- rust/Cargo.lock
+
+  # ---------------------------------------------------------------------------
+  # The phone targets still build. The Android job also checks that the shared
+  # objects load on devices with 16 KiB pages (every LOAD segment aligned to a
+  # multiple of 16 KiB), and builds the Android library (AAR) the release
+  # publishes from the same shared objects: the Kotlin API and its JNI layer
+  # beside them, with the API's unit tests on the JVM.
+  # ---------------------------------------------------------------------------
+  cross-check-android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update \
+            --target aarch64-linux-android --target x86_64-linux-android
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: cross-android
+
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: ${{ env.ANDROID_NDK_VERSION }}
+
+      # Two Android ABIs of the release profile fill the runner's disk (the
+      # first run on GitHub stopped with "No space left on device"): remove
+      # preinstalled toolchains this job does not use. The NDK is set up above
+      # in its own directory and stays.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell
+          df -h /
+
+      - name: Cross-build the host crates and the shared objects
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          ci/cross-build.sh android
+          ci/cross-build.sh android-ffi
+
+      - name: Shared objects are aligned for 16 KiB pages
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          readelf="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          status=0
+          for target in aarch64-linux-android x86_64-linux-android; do
+            so="rust/target/$target/release/libpnp.so"
+            [ -f "$so" ] || { echo "missing: $so"; status=1; continue; }
+            while read -r align; do
+              if (( align % 16384 != 0 )); then
+                echo "$so: LOAD segment alignment $align is not a multiple of 16 KiB"
+                status=1
+              fi
+            done < <("$readelf" -lW "$so" | awk '$1 == "LOAD" { print $NF }')
+          done
+          exit "$status"
+
+      # Every gradle-wrapper.jar in the tree (bindings/android and the React
+      # Native example) is one Gradle published.
+      - uses: gradle/actions/wrapper-validation@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            bindings/android/**/*.gradle.kts
+            bindings/android/gradle/wrapper/gradle-wrapper.properties
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      # Gradle runs scripts/build-android.sh: its cargo build is the one above
+      # (nothing left to compile), then it strips the libraries and refuses
+      # one with a missing export, a 4 KiB segment, another soname or a symbol
+      # table left in it.
+      - name: Build the Android library (AAR)
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: bindings/android/gradlew -p bindings/android --no-daemon --console=plain assembleRelease
+
+      - name: The AAR carries both ABIs, stripped and aligned, the header and the prefab package
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          version="$(scripts/ci/release-version.sh)"
+          scripts/ci/check-aar.sh "bindings/android/prover-android/build/outputs/pnp/release/prover-android-$version.aar"
+
+      # The Kotlin API's pure parts on the JVM (key blobs, exceptions, call queue, the pause in
+      # the background, the accelerator's policy), with the guide's examples compiled. The
+      # instrumented tests, which prove transactions, run on the nightly's emulator.
+      - name: The Kotlin API's unit tests
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: bindings/android/gradlew -p bindings/android --no-daemon --console=plain :prover-android:testDebugUnitTest
+
+      # An app that links the AAR through prefab (CMake's find_package) builds,
+      # and its APK packages libpnp.so once per ABI.
+      - name: The prefab package links
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          bindings/android/gradlew -p bindings/android --no-daemon --console=plain \
+            -Ppnp.prefabCheck=true :prefab-check:assembleDebug
+          apk=bindings/android/prefab-check/build/outputs/apk/debug/prefab-check-debug.apk
+          entries="$(unzip -Z1 "$apk")"
+          for abi in arm64-v8a x86_64; do
+            for lib in libpnp.so libprefabcheck.so; do
+              [ "$(grep -cx "lib/$abi/$lib" <<< "$entries")" = 1 ] || { echo "lib/$abi/$lib is not in the APK once"; exit 1; }
+            done
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prover-android
+          path: bindings/android/prover-android/build/outputs/pnp/release/
+          if-no-files-found: error
+
+      - name: Cargo.lock unchanged
+        run: git diff --exit-code -- rust/Cargo.lock
+
+  cross-check-ios:
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update \
+            --target aarch64-apple-ios --target aarch64-apple-ios-sim
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: cross-ios
+
+      - name: Cross-build the host crates for the simulator and the device
+        run: ci/cross-build.sh ios
+
+      - name: Cargo.lock unchanged
+        run: git diff --exit-code -- rust/Cargo.lock
+
+  # ---------------------------------------------------------------------------
+  # The Swift package (Package.swift at the root, bindings/swift) in an iOS
+  # simulator: the xcframework built from this commit (the measurement build,
+  # whose embedded fixtures the tests prove at the goldens' seed), the package
+  # built and tested through xcodebuild, every skip a failure (--strict) but
+  # one: FetchTests reaches srs.midnight.network and the S3 bucket over HTTPS
+  # (about 0.8 MB), and an outage of both hosts is a skip with its reason. A
+  # physical iPhone is not here: signing and the device are outside CI.
+  # ---------------------------------------------------------------------------
+  swift-package:
+    # GitHub's xcode-27 image (macOS 27) carries /Applications/Xcode_27.2.app,
+    # build 27B52, the one SOURCES.sha256 records; its default Xcode is 27.1,
+    # so the job selects XCODE_VERSION.
+    runs-on: xcode-27
+    needs: fixtures
+    timeout-minutes: 150
+    env:
+      # The one Xcode of the iOS jobs (here, release.yml's ios, nightly.yml's
+      # ios-packages): the Xcode that built the Metal libraries the package
+      # carries (bindings/swift/Sources/PartyNightProver/MetalProfiles/
+      # SOURCES.sha256 names it; the job below rebuilds them with it and compares
+      # the bytes), and the one a release's checksum is computed with. Change it
+      # in all three together with a rebuild of the libraries
+      # (scripts/build-xcframework.sh --metallibs).
+      XCODE_VERSION: "27.2"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
+          xcodebuild -version
+          xcrun simctl list devices available | grep -E 'iPhone' | head -5
+
+      # The Metal compiler is a component Xcode downloads apart from Xcode.app;
+      # the bundled Metal libraries were built with the one SOURCES.sha256 names.
+      - name: The Metal Toolchain
+        run: |
+          xcodebuild -downloadComponent MetalToolchain
+          xcodebuild -showComponent MetalToolchain
+          xcrun -sdk iphoneos metal --version
+
+      # llvm-tools: the toolchain's llvm-strip, which the build strips every
+      # slice with (Apple's strip corrupts some of the archive's assembly objects).
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update \
+            --target aarch64-apple-ios --target aarch64-apple-ios-sim --component llvm-tools
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target/xcframework-bench
+          shared-key: swift-package
+
+      # The tests fetch both networks' deployed sets into the simulator from this
+      # cache (scripts/test-swift-package.sh reads ~/.cache/midnight/zk-params
+      # when it exists): about 60 MB, fetched once per change of the manifests.
+      - uses: actions/cache@v4
+        id: artefacts
+        with:
+          path: ~/.cache/midnight/zk-params
+          key: zk-params-swift-${{ hashFiles('rust/crates/tx/pnp-artefacts/manifests/*.json') }}
+
+      - name: Fetch both networks' artefacts
+        if: steps.artefacts.outputs.cache-hit != 'true'
+        run: |
+          for network in ledger-9 testnet-02; do
+            cargo run --release --locked --manifest-path rust/Cargo.toml -p pnp-artefacts --example fetch -- \
+              --network "$network" --keys --k 13,14,15
+          done
+
+      # --check: the fingerprints and the bytes SOURCES.sha256 records;
+      # --verify: rebuilt here with the recorded compiler, byte for byte.
+      - name: The bundled Metal libraries match the shader sources and rebuild to the same bytes
+        run: |
+          python3 rust/crates/gpu/pnp-metal/tools/build_metallibs.py \
+            --check bindings/swift/Sources/PartyNightProver/MetalProfiles
+          python3 rust/crates/gpu/pnp-metal/tools/build_metallibs.py \
+            --verify bindings/swift/Sources/PartyNightProver/MetalProfiles
+
+      # The measurement build embeds the deployed preimages and the ledger 8
+      # transactions from the fixture cache; the tests prove the two shielded
+      # transfers scripts/test-swift-package.sh copies from it.
+      - uses: ./.github/actions/fixtures
+        with:
+          sets: conformance/tx conformance/deployed ledger9
+
+      - name: The React Native podspec's download of the xcframework, and its source build's checks
+        run: |
+          ruby packages/scripts/ios-prebuilt.test.rb
+          ruby packages/scripts/ios-source.test.rb
+
+      - name: Build the xcframework (measurement build)
+        run: scripts/build-xcframework.sh --bench --out "$RUNNER_TEMP/ios-bench"
+
+      - name: Package tests in the simulator
+        run: |
+          scripts/test-swift-package.sh --strict \
+            --prebuilt "$RUNNER_TEMP/ios-bench" --output "$RUNNER_TEMP/swift-tests"
+
+      - name: Cargo.lock unchanged
+        run: git diff --exit-code -- rust/Cargo.lock
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: swift-package-tests
+          path: |
+            ${{ runner.temp }}/swift-tests/tests.xcresult
+            ${{ runner.temp }}/swift-tests/xcodebuild.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------------------
+  # The prebuilt Vulkan shader blobs match their sources. With the prebuilt tier
+  # forced, the build script compares the recorded source hash and fails on a
+  # stale blob instead of silently using it.
+  # ---------------------------------------------------------------------------
+  spirv-fresh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: spirv-fresh
+
+      - name: pnp-vulkan builds against the prebuilt shaders
+        working-directory: rust
+        env:
+          PNP_VULKAN_FORCE_PREBUILT: "1"
+        run: cargo check -p pnp-vulkan --locked

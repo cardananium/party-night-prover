@@ -1,0 +1,4 @@
+# rustfmt configuration for the Rust workspace in rust/ (cargo fmt run there,
+# or anywhere below this directory, finds this file).
+edition = "2021"
+max_width = 100

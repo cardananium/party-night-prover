@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>party night prover — extension example</title>
+<style>
+  body { font: 14px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; margin: 16px; color: #222; background: #fafafa; }
+  button { font: inherit; margin-right: 8px; }
+  #caps, #log { white-space: pre-wrap; background: #fff; border: 1px solid #ddd; padding: 8px; margin-top: 8px; }
+  #bar { height: 8px; background: #ddd; margin-top: 8px; }
+  #fill { height: 100%; width: 0; background: #3a7; }
+</style>
+<div>
+  <button id="open">open</button>
+  <button id="check">check</button>
+  <button id="estimate">estimate</button>
+  <button id="prove">prove</button>
+  <button id="cancel">cancel</button>
+  <span id="status"></span>
+</div>
+<div id="bar"><div id="fill"></div></div>
+<div id="caps"></div>
+<div id="log"></div>
+<script type="module" src="page.js"></script>

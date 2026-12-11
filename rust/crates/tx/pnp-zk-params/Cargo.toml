@@ -1,0 +1,26 @@
+[package]
+name = "pnp-zk-params"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The zero-knowledge parameter cache: where the directory lives, and a Resolver that reads Midnight's published circuit keys from it"
+
+[dependencies]
+# `Resolver`, `KeyLocation` and `ProvingKeyMaterial` come from
+# transient-crypto; `midnight-zkir` (the circuit IR) and the rest are used by
+# the examples that read the published artefacts.
+midnight-zkir = "2.1.0"
+midnight-transient-crypto = "2.1.0"
+midnight-base-crypto = "1.0.0"
+midnight-serialize = "1.1.0"
+anyhow = "1"
+
+[dev-dependencies]
+# The deployed circuits' cost model (the 0.7 line), for the `circuits` example.
+midnight-zk-stdlib-v1.workspace = true
+pollster = "0.4"
+pnp-metrics.workspace = true
+pnp-alloc.workspace = true

@@ -1,0 +1,84 @@
+[package]
+name = "pnp-tx"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The prover as a wallet sees it: a ledger 8 transaction in, a proven transaction out, through a proving provider that upstream's own transaction walk drives over paged contexts, with admission, resume and the proof server's wire format"
+
+# `=`-pinned to the ledger-8 line (ledger 8.1.3, transient-crypto 2.2.0), for
+# the reason rust/Cargo.toml gives for the 0.7 prover line: the wire format
+# and the transaction walk are that ledger's, byte for byte.
+[dependencies]
+# Default features off, as pnp-tx-host had it for the browser module: the
+# default `proof-verifying` is the ledger's own verifier, which the walk
+# never calls (every proof is self-verified against its verifier key by
+# the context); with it off the crate builds and links for
+# wasm32-unknown-unknown.
+midnight-ledger = { version = "=8.1.3", default-features = false }
+midnight-transient-crypto = "=2.2.0"
+# Its `data_provider::MidnightDataProvider` (the proof server's fetcher) is
+# linked but never called: keys and the SRS come through pnp-artefacts
+# (`src/keys.rs`). Keep it so on Android: its reqwest 0.13 verifies through
+# rustls-platform-verifier, whose Android half needs a JNI init with an app
+# Context that nothing in this library performs, and panics ("Expect
+# rustls-platform-verifier to be initialized") at the first HTTPS handshake;
+# pnp-artefacts' client reads Android's CA directories instead.
+midnight-base-crypto = "=1.1.1"
+midnight-storage = "2.0"
+midnight-serialize = "1.1.0"
+anyhow = "1"
+
+# `PnpProvider: ProvingProvider` over a paged context
+# per key location. The walk's cost model, the IR, the circuit frontend of
+# the 0.7 line, our prover, the store, the key index, the admission
+# model, the executor (cancel, pause, progress) and the device probe.
+midnight-onchain-runtime = "=3.1.2"
+midnight-zkir = "=2.2.0"
+midnight-zk-stdlib-v1.workspace = true
+midnight-proofs-v1 = { workspace = true, features = ["circuit-params", "committed-instances"] }
+midnight-curves-v1.workspace = true
+pnp-prover.workspace = true
+pnp-keygen.workspace = true
+pnp-store.workspace = true
+pnp-ir.workspace = true
+pnp-admit.workspace = true
+pnp-accel.workspace = true
+pnp-accel-core.workspace = true
+pnp-caps.workspace = true
+pnp-policy.workspace = true
+pnp-zkir-vm = { path = "../../prover/pnp-zkir-vm" }
+# The artefact cache's directory rule (`MIDNIGHT_PP`, then the user cache).
+pnp-zk-params = { path = "../pnp-zk-params" }
+rand.workspace = true
+rand_core.workspace = true
+rand_chacha.workspace = true
+flate2 = "1"
+sha2.workspace = true
+blake2b_simd.workspace = true
+pollster = "0.4"
+zeroize = "1"
+
+# The native host alone (`host::NativeHost`): the key index's directory
+# and paths beside the artefact are `pnp_artefacts::index`'s (one rule with
+# the FFI and the artefacts crate; the head codec itself lives in `host.rs`,
+# pinned byte for byte against `pnp_artefacts::index::encode_head`, because
+# the artefacts crate is native-only and the wasm host writes the same
+# head into its pool slot); `flock` and the pid check are libc's.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+pnp-artefacts.workspace = true
+libc.workspace = true
+
+[dev-dependencies]
+# The transaction gate (tests/tx_goldens.rs): the fixtures, the walks, the
+# goldens and the ledger's `assert_apply` come from `pnp-conformance`.
+pnp-conformance = { workspace = true, features = ["tx"] }
+pnp-workload = { workspace = true, features = ["deployed", "tx"] }
+# The proof server's recorded exchanges (`src/wire.rs`'s tests) are read from
+# the fixture cache, against the pins in pnp-conformance/fixtures/wire.
+pnp-fixtures.workspace = true
+midnight-ledger = { version = "=8.1.3", features = ["test-utilities"] }
+rayon = "1.10"
+tempfile = "3"

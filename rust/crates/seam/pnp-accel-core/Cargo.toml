@@ -1,0 +1,45 @@
+[package]
+name = "pnp-accel-core"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The MSM seam in raw blst types: the backend registry, the CPU backend, the thread pool with its quality-of-service policy, and the cancel, pause and progress checkpoints, shared by every midnight-curves version"
+
+[features]
+# THE SEAM PERIPHERY, both halves, on by default.
+#
+# They ship as one switch pair rather than one switch because the two are only
+# resolvable together: 25.7 ms/proof of removed SRS normalisation, minus the
+# filter's own cost, plus the Pippenger reduction from ~39 % fewer points. Each
+# term alone is inside the +-10 % inter-process wall noise, so quoting the
+# pair's number for one half would be a fabrication. Turning either
+# off is a supported build — the entry points still exist, they just take the
+# stock path — which is what makes "the suite is green with the feature off" a
+# real gate and not a recompile of the same code.
+default = ["srs-affine-cache", "zero-scalar-filter"]
+# Let `commit`/`commit_lagrange` hold one affine copy of `params.g` and
+# `params.g_lagrange` instead of rebuilding it per call. Costs 6.0/3.0/1.5 MiB
+# per k=15/14/13 proving key.
+srs-affine-cache = []
+# Drop zero-scalar terms before normalising them. Exact: a zero-scalar term
+# contributes the group identity.
+zero-scalar-filter = []
+# `set_srs_cache_for_test`, for the conformance tests' stock arm
+# (pnp-conformance turns it on); not for a user of the crate.
+test-support = []
+
+[dependencies]
+# The ONLY curve dependency, and it is not a curve crate. midnight-curves 0.2.0
+# and 0.3.1 both declare `blst = "0.3.15"`, so Cargo unifies them onto a single
+# blst — which is what makes one seam able to serve both prover lines. This
+# crate never names `midnight-curves`; the typed adapters in `pnp-accel` do.
+blst = "0.3"
+rayon = "1.10"
+libc = "0.2"
+
+[dev-dependencies]
+rand.workspace = true
+rand_chacha.workspace = true

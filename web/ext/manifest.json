@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "party night prover — browser host",
+  "version": "1.0",
+  "description": "Runs a real Midnight proof inside an MV3 extension and checks its bytes against the committed native goldens.",
+  "background": { "service_worker": "sw.js", "type": "module" },
+  "permissions": ["offscreen", "storage", "unlimitedStorage"],
+  "host_permissions": ["http://127.0.0.1:8951/*"],
+
+  "//csp": "MEASURED, not read from the docs: without 'wasm-unsafe-eval' WebAssembly.compile throws a CompileError in BOTH the extension page and the service worker. The default MV3 policy does not enable WebAssembly.",
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
+
+  "//iso": "Opts the extension origin into cross-origin isolation. MEASURED effect: extension PAGES get crossOriginIsolated = true; the service worker does not, and it has no Worker constructor either — which is why the proof runs in an offscreen document and not here.",
+  "cross_origin_embedder_policy": { "value": "require-corp" },
+  "cross_origin_opener_policy": { "value": "same-origin" }
+}

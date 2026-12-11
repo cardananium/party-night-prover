@@ -1,0 +1,12 @@
+{
+  "name": "pnp-bench-web",
+  "private": true,
+  "type": "module",
+  "description": "The browser arms of the comparison benchmark: Midnight's published wasm prover (ledger-v9, zkir-v3, zkir-v2 at the versions wallet-sdk-prover-client 2.0.1 resolves for ledger 9) and this library's packages, driven in one Chrome harness.",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@midnightntwrk/ledger-v9": "1.0.2",
+    "@midnightntwrk/zkir-v2": "2.2.0",
+    "@midnightntwrk/zkir-v3": "3.2.1"
+  }
+}

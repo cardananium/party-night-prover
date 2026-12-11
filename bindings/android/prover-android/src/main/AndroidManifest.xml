@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- pnp_artefacts_fetch and pnp_artefacts_fetch_srs download the proving
+         keys and the SRS on the device. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+</manifest>

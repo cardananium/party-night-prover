@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "bench: @cardananium/prover-chrome",
+  "version": "0.0.0",
+  "description": "The benchmark's extension arm: proves the driver's saved transaction through @cardananium/prover-chrome's PnpClient from an extension page.",
+  "background": { "service_worker": "sw.js", "type": "module" },
+  "host_permissions": ["http://127.0.0.1/*"]
+}

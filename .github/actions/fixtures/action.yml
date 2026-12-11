@@ -1,0 +1,61 @@
+# The Midnight-derived test fixtures for a job: the repository keeps only their
+# pins, so they come from the fixture cache ci/fetch-fixtures.sh makes (the ledger's
+# transactions and preimages, the keys made over the network's SRS, the proof
+# server's exchanges recorded from its container). The cache is keyed by the pins
+# and the script, so it is made again only when a pin moves. A job that finds it
+# missing (or a set missing in it) makes what it names itself, which needs the Rust
+# toolchain and, for the proof server's two sets, docker: put this step after the
+# toolchain and the zk-params cache. Afterwards PNP_REQUIRE_FIXTURES=1 is set, so a
+# test that cannot find a fixture fails instead of skipping, and PNP_FIXTURES names
+# the cache.
+name: Midnight-derived test fixtures
+description: Restore (or make) the fixture cache of ci/fetch-fixtures.sh and require it
+inputs:
+  sets:
+    description: >-
+      The sets the job needs, space-separated (ci/fetch-fixtures.sh's names);
+      empty for all five. The two wire sets need docker.
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/.cache/party-night/fixtures
+        # The pins, the script, and what generates the sets: the two examples and
+        # the builders they call, pin-wire, and the lock that fixes every crate's
+        # version. A change to any of them makes the sets again.
+        key: fixtures-${{ hashFiles('rust/crates/test/pnp-conformance/fixtures/*/manifest.txt', 'rust/crates/test/pnp-ledger9-fixtures/fixtures/manifest.json', 'ci/fetch-fixtures.sh', 'rust/crates/test/pnp-conformance/examples/fixtures.rs', 'rust/crates/test/pnp-workload/src/tx.rs', 'rust/crates/test/pnp-ledger9-fixtures/examples/generate.rs', 'rust/crates/test/pnp-ledger9-fixtures/src/lib.rs', 'rust/crates/tx/pnp-proof-server/src/bin/pin-wire/**', 'rust/Cargo.lock') }}
+        enableCrossOsArchive: true
+
+    # Checks what the cache holds against the pins; makes a set that is not there.
+    - name: The fixtures, checked against their pins
+      shell: bash
+      env:
+        SETS: ${{ inputs.sets }}
+      run: |
+        export PNP_FIXTURES="$HOME/.cache/party-night/fixtures"
+        # shellcheck disable=SC2086
+        ci/fetch-fixtures.sh --strict $SETS
+
+    # Saved only by a job that made all five sets, so a job that needs fewer
+    # never leaves a partial cache under the key.
+    - if: steps.restore.outputs.cache-hit != 'true' && inputs.sets == ''
+      uses: actions/cache/save@v4
+      with:
+        path: ~/.cache/party-night/fixtures
+        key: ${{ steps.restore.outputs.cache-primary-key }}
+        enableCrossOsArchive: true
+
+    - name: Require the fixtures from here on
+      shell: bash
+      run: |
+        {
+          echo "PNP_FIXTURES=$HOME/.cache/party-night/fixtures"
+          echo "PNP_REQUIRE_FIXTURES=1"
+        } >>"$GITHUB_ENV"
+        # Newer than any build a target cache restored, so a build script that
+        # embeds the fixtures (pnp-workload's) runs again over them.
+        find "$HOME/.cache/party-night/fixtures" -type f -exec touch {} +

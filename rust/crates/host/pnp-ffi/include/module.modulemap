@@ -1,0 +1,13 @@
+module Pnp {
+    header "pnp.h"
+    export *
+}
+
+// The measurement entries (pnp_bench.h): present only in a library built with
+// the `bench` cargo feature (scripts/build-rust.sh with PNP_BENCH=1). A separate
+// module, so that a host imports it explicitly (`import PnpBench`, or
+// `#if canImport(PnpBench)`); the headers of a shipped library leave it out.
+module PnpBench {
+    header "pnp_bench.h"
+    export *
+}

@@ -1,0 +1,299 @@
+/* The crate graph: bands of cards in the site's own colours, edges only on demand. */
+.figure {
+  --crate-uses: var(--ifm-color-primary);
+  --crate-used-by: #b45309;
+  --crate-band: color-mix(in srgb, var(--ifm-color-primary) 4%, var(--ifm-background-color));
+  --crate-band-border: color-mix(in srgb, var(--ifm-color-primary) 12%, var(--ifm-color-emphasis-200));
+  --crate-card: var(--ifm-background-surface-color);
+  --crate-card-border: var(--ifm-color-emphasis-300);
+  margin: 1.5rem 0 2rem;
+}
+
+[data-theme="dark"] .figure {
+  --crate-used-by: #f5b84a;
+  --crate-band: color-mix(in srgb, var(--ifm-color-primary) 5%, var(--ifm-background-color));
+  --crate-band-border: color-mix(in srgb, var(--ifm-color-primary) 14%, var(--ifm-color-emphasis-200));
+  --crate-card-border: var(--ifm-color-emphasis-300);
+}
+
+.body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.edges {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.edgesGhost {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: visible;
+  opacity: 0.28;
+  pointer-events: none;
+}
+
+.band {
+  padding: 0.6rem 0.7rem 0.75rem;
+  border: 1px solid var(--crate-band-border);
+  border-radius: 12px;
+  background: var(--crate-band);
+}
+
+.bandHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  margin: 0 0.1rem 0.55rem;
+}
+
+.layerName {
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ifm-color-emphasis-900);
+}
+
+.layerNote {
+  font-size: 0.72rem;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.layerUses {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem;
+  margin-left: auto;
+}
+
+.layerUsesWord {
+  font-size: 0.72rem;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.chip {
+  position: relative;
+  z-index: 2;
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--crate-band-border);
+  border-radius: 999px;
+  background: var(--crate-card);
+  color: var(--ifm-color-emphasis-800);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.7rem;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: border-color 120ms ease, color 120ms ease;
+}
+
+.chip:hover,
+.chipOn {
+  border-color: var(--crate-uses);
+  color: var(--crate-uses);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.75rem, 1fr));
+  gap: 0.5rem;
+}
+
+.card {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-height: 3.1rem;
+  padding: 0.45rem 0.6rem 0.5rem;
+  border: 1px solid var(--crate-card-border);
+  border-radius: 8px;
+  background: var(--crate-card);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 1px 1px rgb(0 0 0 / 4%);
+  transition: opacity 150ms ease, border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.card:hover {
+  border-color: var(--crate-uses);
+}
+
+.chip:focus-visible,
+.card:focus-visible {
+  outline: 2px solid var(--crate-uses);
+  outline-offset: 2px;
+}
+
+.crate {
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ifm-color-emphasis-900);
+  overflow-wrap: anywhere;
+}
+
+.role {
+  font-size: 0.74rem;
+  line-height: 1.3;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.card_focus {
+  border-color: var(--crate-uses);
+  background: color-mix(in srgb, var(--crate-uses) 10%, var(--crate-card));
+  box-shadow: 0 0 0 1px var(--crate-uses), 0 4px 14px color-mix(in srgb, var(--crate-uses) 22%, transparent);
+}
+
+.card_uses {
+  border-color: var(--crate-uses);
+  background: color-mix(in srgb, var(--crate-uses) 5%, var(--crate-card));
+}
+
+.card_usedBy {
+  border-color: var(--crate-used-by);
+  background: color-mix(in srgb, var(--crate-used-by) 7%, var(--crate-card));
+}
+
+.dimmed {
+  opacity: 0.4;
+}
+
+.edge {
+  fill: none;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  animation: edgeIn 160ms ease-out;
+}
+
+.edge_uses {
+  stroke: var(--crate-uses);
+  stroke-width: 1.6;
+}
+
+.edge_usedBy {
+  stroke: var(--crate-used-by);
+  stroke-width: 1.6;
+}
+
+.edge_neutral {
+  stroke: var(--ifm-color-emphasis-600);
+  stroke-width: 1.6;
+}
+
+.dotted {
+  stroke-dasharray: 4 4;
+}
+
+.marker_uses path {
+  fill: var(--crate-uses);
+}
+
+.marker_usedBy path {
+  fill: var(--crate-used-by);
+}
+
+.edgeLabel {
+  position: absolute;
+  z-index: 4;
+  transform: translate(-50%, -50%);
+  padding: 0 0.4rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: var(--ifm-background-surface-color);
+  font-size: 0.68rem;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.edgeLabel_uses {
+  color: var(--crate-uses);
+}
+
+.edgeLabel_usedBy {
+  color: var(--crate-used-by);
+}
+
+.caption {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.7rem;
+  font-size: 0.8rem;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+.key {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.status {
+  min-height: 2.6em;
+  color: var(--ifm-color-emphasis-800);
+}
+
+.mono {
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.95em;
+}
+
+.usesText {
+  color: var(--crate-uses);
+  font-weight: 600;
+}
+
+.usedByText {
+  color: var(--crate-used-by);
+  font-weight: 600;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@keyframes edgeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .chip {
+    transition: none;
+  }
+
+  .edge {
+    animation: none;
+  }
+}

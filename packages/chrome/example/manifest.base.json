@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "party night prover — @cardananium/prover-chrome example",
+  "version": "0.0.0",
+  "description": "A loadable extension that proves a transaction fixture through @cardananium/prover-chrome: the gate host for the extension run, not the product.",
+  "background": { "service_worker": "sw.js", "type": "module" },
+  "action": { "default_title": "party night prover" },
+  "//host_permissions": "A local artefact mirror on any 127.0.0.1 port (the harness's), on top of the fragment's bucket.",
+  "host_permissions": ["http://127.0.0.1/*"],
+  "//content_scripts": "The relay path: a content script on the harness's own pages asks for a proof through the service worker (window.postMessage {pnpContent: ...}); it imports the client from the bundle, which web_accessible_resources allows.",
+  "content_scripts": [
+    {
+      "matches": ["http://127.0.0.1/*"],
+      "js": ["content.js"]
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["pnp/chrome/client.js", "pnp/chrome/protocol.js"],
+      "matches": ["http://127.0.0.1/*"]
+    }
+  ]
+}

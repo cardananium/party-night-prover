@@ -1,0 +1,27 @@
+[package]
+name = "pnp-domain"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The prover's evaluation domain and FFT, generic over the field: parallel and blocked transforms, the coset and extended-domain constants, numerator windows and the device transform hook"
+
+[dependencies]
+ff.workspace = true
+rayon = "1"
+# The paged transforms read and write store columns; the store knows nothing of
+# FFTs, so the adapter lives here.
+pnp-store.workspace = true
+
+[dev-dependencies]
+# The stand-in device of `tests/device_flight.rs` and
+# `tests/device_list_floor.rs`. It depends on this crate; a dev-dependency may.
+pnp-flight-standin = { path = "../../test/pnp-flight-standin" }
+midnight-proofs = { workspace = true, features = ["circuit-params", "committed-instances"] }
+midnight-curves.workspace = true
+midnight-proofs-v1 = { workspace = true, features = ["circuit-params", "committed-instances"] }
+midnight-curves-v1.workspace = true
+rand.workspace = true
+rand_chacha.workspace = true

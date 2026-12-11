@@ -1,0 +1,7 @@
+# guaranteed-only: midnight-ledger 8.1.0's Transaction::prove walk over fixtures/tx/guaranteed-only.unproven, root StdRng::seed_from_u64(42).
+# kind index location split_path binding k probe
+#   split_path: split indices from the root (child i of child j = "j.i"); the leaf's StdRng is StdRng::from_rng along it
+#   binding: overwrite = the ledger passed Some(binding_input) to prove; keep = None
+#   probe: the first u64 the leaf's stream yields, before the prover draws (prove lines only)
+prove 0 midnight/zswap/spend 1.0 keep k=15 ca49fc5093aa7529
+prove 1 midnight/zswap/output 1.1 keep k=14 6e1697b0366fc6a6

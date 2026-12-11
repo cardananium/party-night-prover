@@ -1,0 +1,14 @@
+[package]
+name = "pnp-flight-standin"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "A stand-in device for pnp-domain's transform hook and flight, for tests: the CPU transform as the device, refusing submits, lands and batches by a pattern the test sets, and asserting what the code under test must keep"
+
+[dependencies]
+pnp-domain.workspace = true
+# The browser's field: the 0.8 line's `Fq`.
+midnight-curves.workspace = true

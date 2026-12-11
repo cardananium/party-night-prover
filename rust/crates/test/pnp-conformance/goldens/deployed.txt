@@ -1,0 +1,12 @@
+# The deployed circuits, proved on the 0.7.1 line through our prover from the
+# preimages in fixtures/deployed, class-major quotient, prover RNG seed [42; 32]:
+# hex SHA-256 of the transcript. Regenerate with PNP_UPDATE_GOLDEN=1 and explain
+# the change in the commit — see tests/deployed.rs.
+#
+# location  seed  sha256
+# k=13, 2912 bytes
+midnight/dust/spend 42 b516424369aa25f7499e9125ae9f11ed4ea743f1335cbd519e5f3bcfd31f9fd8
+# k=14, 4832 bytes
+midnight/zswap/output 42 56668e2fe4437ac06850b503205b68b32f3b8a77b1756338e77fe9338b9565d3
+# k=15, 4832 bytes
+midnight/zswap/spend 42 1243ba9826aaf205e5785c60e77d4635f435b241c7224f00b8d04a5eb95d8b5d

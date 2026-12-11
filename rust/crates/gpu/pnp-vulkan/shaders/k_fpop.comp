@@ -1,0 +1,20 @@
+#version 450
+#include "msm_common.glsl"
+
+// Differential harness for the field layer: out[i] = op(A[i], B[i]).
+// A rides in the `scalars` binding and B in the `bases` binding; both are just
+// uint arrays, and nothing here interprets them as scalars or points.
+
+void main() {
+    uint gid = pnp_gid();
+    if (gid >= pc.n) return;
+    Fp a, b;
+    for (int k = 0; k < NL; k++) a.l[k] = scalars[gid * 12u + uint(k)];
+    for (int k = 0; k < NL; k++) b.l[k] = bases[gid * 12u + uint(k)];
+    Fp r;
+    if      (pc.a == 0u) r = mont_mul(a, b);
+    else if (pc.a == 1u) r = fp_add(a, b);
+    else if (pc.a == 2u) r = fp_sub(a, b);
+    else                 r = fp_neg(a);
+    for (int k = 0; k < NL; k++) outp[gid * 12u + uint(k)] = r.l[k];
+}

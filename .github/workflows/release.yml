@@ -1,0 +1,634 @@
+# A release, from a tag v<version>.
+#
+# DRAFT, for the same reasons as ci.yml: every `uses:` below names a version
+# tag that has to be pinned to its full commit SHA (the list is in ci.yml's
+# header; this file adds actions/attest-build-provenance@v2).
+# Every build of a shipped binary remaps the build machine's paths
+# (scripts/path-remap.sh), and the release job refuses an asset that still
+# carries one.
+#
+# What it does, once per tag:
+#
+#   version      the tag is v<version> and every package carries <version>
+#                (scripts/ci/release-version.sh), or nothing else runs
+#   android      prover-android-<version>.aar (arm64-v8a and x86_64, stripped; the
+#                C library, its prefab package and the Kotlin API), its .pom (the
+#                Kotlin API's dependencies) and
+#                prover-android-<version>-native-symbols.zip, checked
+#   wasm         the four product modules (plain and threads, each with and
+#                without SIMD) and the GPU agent that @cardananium/prover-web
+#                ships, and the byte gates on the stand builds of the same
+#                commit (the gates need the seeded entry the product leaves out)
+#   ios          Pnp.xcframework.zip, the Swift package's binary target, checked
+#                against Package.swift (releaseVersion, releaseChecksum), and the
+#                package's tests on it and the byte gate in a simulator
+#   packages     the five npm tarballs, packed from the files built above: the
+#                web assets synced from the wasm job, the React Native
+#                package's android/prover-android.aar.sha256 written from the
+#                AAR the release uploads; the pack gate installs core, web and
+#                chrome from their tarballs and proves with the shipped module;
+#                @cardananium/prover-react-native-src, the React Native package
+#                with the prover's Rust sources (built when the app builds), is
+#                packed from this tree (packages/scripts/pack-react-native-src.mjs)
+#   release      a DRAFT GitHub Release with every asset, SHA256SUMS over them
+#                and a build provenance attestation, after checking that no
+#                asset carries a path of the build machine and that the React
+#                Native tarball names the uploaded AAR; a maintainer reviews
+#                and publishes it
+#
+# npm is published by publish-npm.yml, when the draft is published: only then
+# can the React Native package's Gradle module download the release's AAR
+# (a draft's assets answer 404 to everyone else), so publishing the draft is
+# the one deliberate step of a release; it publishes only assets that carry
+# this workflow's build provenance for the tag. Protect the tags v* with a
+# repository ruleset (creation, update and deletion by maintainers only), since
+# a tag push is what starts this workflow, and give the environment `release`
+# required reviewers and a deployment rule admitting only the tags v*.
+#
+# The release's tag format, v<version>, is the one the React Native module's
+# AAR download, the podspec's source and the Swift package use.
+
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  RUST_TOOLCHAIN: "1.99.1"
+  # The threads modules need a nightly's build-std (scripts/build-wasm.sh
+  # threads): the dated nightly scripts/build-wasm.sh defaults to, the one the
+  # threads modules were built and gated with (docs/building.md). Move the
+  # three together: this file, nightly.yml and the script's default.
+  PNP_WASM_NIGHTLY: nightly-2026-11-01
+  NODE_VERSION: "24"
+  ANDROID_NDK_VERSION: r27c
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_RELEASE_DEBUG: "0"
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: The tag and every package name one version
+        id: version
+        run: echo "version=$(scripts/ci/release-version.sh "$GITHUB_REF_NAME")" >> "$GITHUB_OUTPUT"
+
+  # The Midnight-derived test fixtures (.github/actions/fixtures): made once per
+  # change of their pins by ci/fetch-fixtures.sh, restored by every job below
+  # that proves them, with PNP_REQUIRE_FIXTURES=1.
+  fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: fixtures
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/midnight/zk-params
+          key: zk-params-${{ hashFiles('rust/crates/tx/pnp-artefacts/manifests/*.json', 'ci/fetch-artefacts.sh') }}
+
+      - name: Fetch the network artefacts
+        run: ci/fetch-artefacts.sh
+
+      - uses: ./.github/actions/fixtures
+
+  # ---------------------------------------------------------------------------
+  # The Android library. Gradle runs scripts/build-android.sh (cargo, the
+  # NDK's llvm-strip, the export check), then packages the AAR.
+  # ---------------------------------------------------------------------------
+  android:
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update \
+            --target aarch64-linux-android --target x86_64-linux-android
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: ${{ env.ANDROID_NDK_VERSION }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Fetch crates
+        run: cargo fetch --locked --manifest-path rust/Cargo.toml
+
+      - uses: gradle/actions/wrapper-validation@v4
+
+      - name: Build the AAR and its native symbols
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          bindings/android/gradlew -p bindings/android --no-daemon --console=plain \
+            assembleRelease -Ppnp.version="$VERSION" -Ppnp.abis=arm64-v8a,x86_64
+
+      - name: Check the AAR
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          scripts/ci/check-aar.sh \
+            "bindings/android/prover-android/build/outputs/pnp/release/prover-android-$VERSION.aar" \
+            --abis arm64-v8a,x86_64
+
+      # The pure Kotlin parts of the API (the key blobs, the exceptions, the call queue, the
+      # pause in the background, the accelerator's policy) on the JVM, and the guide's examples
+      # compiled. The instrumented tests run on the nightly's emulator.
+      - name: The Kotlin API's unit tests
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          bindings/android/gradlew -p bindings/android --no-daemon --console=plain \
+            :prover-android:testDebugUnitTest -Ppnp.version="$VERSION" -Ppnp.abis=arm64-v8a,x86_64
+
+      - name: Cargo.lock unchanged
+        run: git diff --exit-code -- rust/Cargo.lock
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: |
+            bindings/android/prover-android/build/outputs/pnp/release/prover-android-${{ env.VERSION }}.aar
+            bindings/android/prover-android/build/outputs/pnp/release/prover-android-${{ env.VERSION }}.pom
+            bindings/android/prover-android/build/outputs/pnp/release/prover-android-${{ env.VERSION }}-native-symbols.zip
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # iOS: Pnp.xcframework.zip, the Swift package's binary target (and the archive
+  # the React Native package's iOS side takes). Package.swift at the tag must
+  # already name this archive: its releaseVersion is the tag's version and its
+  # releaseChecksum the archive's SHA-256, which the maintainer records before
+  # tagging (bindings/swift/README.md, "Releasing"). The build is deterministic
+  # for the same Xcode and the pinned toolchain, so the archive built here from
+  # the tag must hash to it; scripts/ci/check-swift-release.sh stops the release
+  # otherwise. The package's tests run in a simulator against this archive, and
+  # the byte gate against a measurement build of the same commit, which is not
+  # released.
+  # ---------------------------------------------------------------------------
+  ios:
+    needs: [fixtures, version]
+    # As ci.yml's swift-package job: the xcode-27 image, which carries XCODE_VERSION.
+    runs-on: xcode-27
+    timeout-minutes: 180
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      # The Xcode the archive is built with; its checksum depends on it. Equal
+      # to ci.yml's swift-package job (whose comment says why), and the one to
+      # compute the checksum with before tagging.
+      XCODE_VERSION: "27.2"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
+          xcodebuild -version
+
+      # The Metal compiler is a component Xcode downloads apart from Xcode.app;
+      # the bundled Metal libraries were built with the one SOURCES.sha256 names.
+      - name: The Metal Toolchain
+        run: |
+          xcodebuild -downloadComponent MetalToolchain
+          xcodebuild -showComponent MetalToolchain
+          xcrun -sdk iphoneos metal --version
+
+      # llvm-tools: the toolchain's llvm-strip, which the build strips every
+      # slice with.
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update \
+            --target aarch64-apple-ios --target aarch64-apple-ios-sim --component llvm-tools
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Fetch crates
+        run: cargo fetch --locked --manifest-path rust/Cargo.toml
+
+      # Deterministic, no debug sections, no path of this machine (the script
+      # fails otherwise), built with the pinned rustc.
+      - name: Build the release archive
+        run: scripts/build-xcframework.sh --zip --out "$RUNNER_TEMP/ios"
+
+      - name: The archive is the one Package.swift names
+        run: scripts/ci/check-swift-release.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/ios/Pnp.xcframework.zip"
+
+      - uses: actions/cache@v4
+        id: artefacts
+        with:
+          path: ~/.cache/midnight/zk-params
+          key: zk-params-swift-${{ hashFiles('rust/crates/tx/pnp-artefacts/manifests/*.json') }}
+
+      - name: Fetch both networks' artefacts
+        if: steps.artefacts.outputs.cache-hit != 'true'
+        run: |
+          for network in ledger-9 testnet-02; do
+            cargo run --release --locked --manifest-path rust/Cargo.toml -p pnp-artefacts --example fetch -- \
+              --network "$network" --keys --k 13,14,15
+          done
+
+      # The tests prove two fixtures from the cache; the measurement build embeds the rest.
+      - uses: ./.github/actions/fixtures
+        with:
+          sets: conformance/tx conformance/deployed ledger9
+
+      # FetchTests' live HTTPS check reaches srs.midnight.network and the S3
+      # bucket over the internet; a release does not wait on those hosts being up
+      # (the artefacts above come from the cache when it hits), so it is left out
+      # here. ci.yml runs it on every push and nightly.yml every night.
+      - name: The Swift package's tests against the release archive (simulator)
+        env:
+          PNP_TEST_NETWORK: "0"
+        run: |
+          scripts/test-swift-package.sh --prebuilt "$RUNNER_TEMP/ios" --output "$RUNNER_TEMP/ios-tests"
+
+      - name: The byte gate, on a measurement build of the same commit (simulator)
+        env:
+          PNP_TEST_NETWORK: "0"
+        run: |
+          scripts/build-xcframework.sh --bench --out "$RUNNER_TEMP/ios-bench"
+          scripts/test-swift-package.sh --strict --prebuilt "$RUNNER_TEMP/ios-bench" \
+            --output "$RUNNER_TEMP/ios-bench-tests"
+
+      - name: Cargo.lock unchanged
+        run: git diff --exit-code -- rust/Cargo.lock
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-ios
+          path: ${{ runner.temp }}/ios/Pnp.xcframework.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ios-tests
+          path: |
+            ${{ runner.temp }}/ios-tests/xcodebuild.log
+            ${{ runner.temp }}/ios-bench-tests/xcodebuild.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------------------
+  # The browser modules the web package ships, and the byte gates on this
+  # commit's stand builds.
+  # ---------------------------------------------------------------------------
+  wasm:
+    needs: [fixtures, version]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install the Rust toolchains
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update \
+            --target wasm32-unknown-unknown
+          rustup default "$RUST_TOOLCHAIN"
+          rustup toolchain install "$PNP_WASM_NIGHTLY" --profile minimal --no-self-update \
+            --component rust-src --target wasm32-unknown-unknown
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      # The GPU agent is a wasm-bindgen module: the CLI must be the version
+      # Cargo.lock resolves the crate to.
+      - name: Install the wasm-bindgen CLI
+        run: |
+          v="$(awk '/^name = "wasm-bindgen"$/ { getline; print }' rust/Cargo.lock | sed 's/^version = "\(.*\)"$/\1/')"
+          cargo install wasm-bindgen-cli --version "$v" --locked
+
+      - name: Fetch crates
+        run: |
+          cargo fetch --locked --manifest-path rust/Cargo.toml
+          cargo "+$PNP_WASM_NIGHTLY" fetch --locked --manifest-path rust/Cargo.toml
+
+      - name: Report the WebAssembly toolchain
+        run: scripts/build-wasm.sh --check
+
+      - name: Build the product modules and the GPU agent
+        run: |
+          scripts/build-wasm.sh host
+          scripts/build-wasm.sh threads
+          scripts/build-wasm.sh gpu
+
+      - name: Build the stand modules the gates prove with
+        run: |
+          scripts/build-wasm.sh stand
+          scripts/build-wasm.sh stand-threads
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/midnight/zk-params
+          key: zk-params-${{ hashFiles('rust/crates/tx/pnp-artefacts/manifests/*.json', 'ci/fetch-artefacts.sh') }}
+
+      - name: Fetch the network artefacts
+        run: ci/fetch-artefacts.sh
+
+      - uses: ./.github/actions/fixtures
+        with:
+          sets: conformance/tx
+
+      # Node can hang at exit under load; every node run is bounded.
+      - name: Byte gates
+        run: |
+          timeout --kill-after=30 900 node --test e2e/node/tests/*.test.mjs
+          timeout --kill-after=30 1800 node e2e/node/gate.mjs
+          timeout --kill-after=30 2400 node e2e/node/threads-gate.mjs --tx
+
+      - name: Cargo.lock unchanged
+        run: git diff --exit-code -- rust/Cargo.lock
+
+      # The stand module is never shipped; the pack gate proves with it (the
+      # seeded entry the goldens need), under the product module's name.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wasm-stand
+          path: web/out/pnp_wasm_stand.wasm
+          retention-days: 1
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wasm-out
+          path: |
+            web/out/pnp_wasm.wasm
+            web/out/pnp_wasm_simd.wasm
+            web/out/pnp_wasm_threads.wasm
+            web/out/pnp_wasm_threads_simd.wasm
+            web/out/pnp_gpu_agent.js
+            web/out/pnp_gpu_agent_bg.wasm
+            web/out/snippets/
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # The npm tarballs, from the files the jobs above built.
+  # ---------------------------------------------------------------------------
+  packages:
+    needs: [fixtures, version, android, ios, wasm]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: wasm-out
+          path: web/out
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: wasm-stand
+          path: web/out
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-android
+          path: android-out
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-ios
+          path: ios-out
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+
+      - name: Install dependencies and build
+        run: |
+          npm ci --prefix packages
+          npm run build --prefix packages
+
+      - name: The web assets, from the modules this release built
+        run: node packages/scripts/sync-artefacts.mjs
+
+      # The React Native package downloads the release's AAR and accepts it
+      # only with the SHA-256 this file records.
+      - name: Record the AAR in the React Native package
+        run: scripts/ci/write-aar-checksum.sh "android-out/prover-android-$VERSION.aar"
+
+      # The podspec downloads this release's Pnp.xcframework.zip at pod install
+      # and unpacks it only with the SHA-256 this file records.
+      - name: Record the xcframework archive in the React Native package
+        run: scripts/ci/write-xcframework-checksum.sh ios-out/Pnp.xcframework.zip
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/midnight/zk-params
+          key: zk-params-${{ hashFiles('rust/crates/tx/pnp-artefacts/manifests/*.json', 'ci/fetch-artefacts.sh') }}
+
+      # The pack gate's page tests prove on both ledgers: the ledger 9 set
+      # (generation 10, beside ledger 8's in the same cache; the SRS files are
+      # the same) and the host verifier its ledger 9 test applies the proof with.
+      - name: Fetch the network artefacts, both ledgers, and build the ledger 9 verifier
+        run: |
+          ci/fetch-artefacts.sh
+          cargo run --release --locked --manifest-path rust/Cargo.toml -p pnp-artefacts --example fetch -- \
+            --network ledger-9 --keys --k 11,12,13,14,15
+          cargo build --locked --manifest-path rust/Cargo.toml -p pnp-ledger9-fixtures --example verify
+
+      # The pack gate's page tests prove a ledger 8 and a ledger 9 fixture.
+      - uses: ./.github/actions/fixtures
+        with:
+          sets: conformance/tx ledger9
+
+      - name: Pack gate (core, web and chrome installed from their tarballs)
+        run: timeout --kill-after=30 2400 node packages/scripts/pack-gate.mjs --wasm web/out
+
+      # The React Native package carries neither library, only the two
+      # checksum files written above; its prepack refuses a tarball without them.
+      - name: Pack the four packages
+        run: |
+          mkdir -p npm-out
+          for name in core web chrome react-native; do
+            npm pack --prefix packages --workspace "@cardananium/prover-$name" \
+              --pack-destination "$PWD/npm-out" --json > "npm-out/$name.json"
+            jq -r '.[0] | "\(.filename): \(.entryCount) files, \(.size) bytes packed, \(.unpackedSize) unpacked"' \
+              "npm-out/$name.json"
+          done
+          tar -xOzf "npm-out/cardananium-prover-react-native-$VERSION.tgz" package/android/prover-android.aar.sha256
+          tar -xOzf "npm-out/cardananium-prover-react-native-$VERSION.tgz" package/ios/Pnp.xcframework.zip.sha256
+          if grep -q '^package/ios/Pnp\.xcframework/' < <(tar -tzf "npm-out/cardananium-prover-react-native-$VERSION.tgz"); then
+            echo "error: the React Native tarball carries an xcframework"; exit 1
+          fi
+          rm npm-out/*.json
+
+      # The React Native package with the prover's sources instead of the download:
+      # the same JavaScript and C++ as the tarball above, the workspace cut to
+      # pnp-ffi's crates with its lock and the release's build scripts; the two
+      # forks are git dependencies, which cargo fetches at their locked revisions.
+      # The script resolves the cut workspace with cargo (online for what cargo's
+      # cache lacks) and refuses a path of this runner in what it packs.
+      - name: Pack @cardananium/prover-react-native-src
+        run: |
+          node packages/scripts/pack-react-native-src.mjs --out "$PWD/npm-out" --json > npm-out/react-native-src.json
+          jq -r '"\(.tarball | split("/") | last): \(.files) files, \(.size) bytes packed, \(.unpackedSize) unpacked, \(.crates) crates"' \
+            npm-out/react-native-src.json
+          [ "$(jq -r .version npm-out/react-native-src.json)" = "$VERSION" ] || { echo "the -src package is not $VERSION"; exit 1; }
+          [ "$(jq -r .bench npm-out/react-native-src.json)" = false ] || { echo "the -src package carries the measurement build"; exit 1; }
+          if tar -tzf "npm-out/cardananium-prover-react-native-src-$VERSION.tgz" | grep -E '\.sha256$|\.preimage$|\.unproven$|pnp-workload|pnp-conformance'; then
+            echo "error: the -src tarball carries a release checksum or the measurement build's sources"; exit 1
+          fi
+          # A fork copy it carries (none while the forks are git dependencies) must be its recorded revision, unmodified.
+          if tar -xzOf "npm-out/cardananium-prover-react-native-src-$VERSION.tgz" package/prover-src/forks.json 2>/dev/null \
+              | jq -e 'any(.[]?; .modified == true)' >/dev/null; then
+            echo "error: the -src tarball carries a fork copy that differs from its recorded revision"; exit 1
+          fi
+          rm npm-out/react-native-src.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-npm
+          path: npm-out/*.tgz
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # The GitHub Release, as a draft: every asset, SHA256SUMS over them, and an
+  # attestation of where they were built.
+  # ---------------------------------------------------------------------------
+  release:
+    needs: [version, android, ios, packages]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: assets
+          merge-multiple: true
+
+      # A /Users/ or /home/ string in a binary would publish the builder's user
+      # name and directory layout (the builds remap them: scripts/path-remap.sh).
+      #
+      # The -src package's prover-src/ is the repository's sources,
+      # whose comments name paths of their own (/var/mobile/..., the needles of
+      # check-no-home-paths.mjs itself): it is searched for this runner's roots
+      # instead, and its generated manifests were checked when it was packed.
+      - name: No path of the build machine in any asset
+        run: |
+          work="$(mktemp -d)"
+          sources="$(mktemp -d)"
+          for f in assets/*.aar assets/*.zip; do unzip -q "$f" -d "$work/$(basename "$f")"; done
+          for f in assets/*.tgz; do mkdir -p "$work/$(basename "$f")"; tar -xzf "$f" -C "$work/$(basename "$f")"; done
+          src="$work/cardananium-prover-react-native-src-$VERSION.tgz/package/prover-src"
+          [ -d "$src" ] || { echo "the -src tarball has no prover-src"; exit 1; }
+          mv "$src" "$sources/prover-src"
+          if grep -rlF -e "$HOME/" -e "$GITHUB_WORKSPACE/" -e "$RUNNER_TEMP/" "$sources"; then
+            echo "the -src package's sources name a path of this runner"; exit 1
+          fi
+          node packages/scripts/check-no-home-paths.mjs "$work"
+
+      # The React Native tarball names the AAR its Gradle module will accept;
+      # it must be the AAR this release uploads.
+      - name: The React Native package names this release's AAR
+        run: |
+          recorded="$(tar -xOzf "assets/cardananium-prover-react-native-$VERSION.tgz" package/android/prover-android.aar.sha256)"
+          actual="$(cd assets && sha256sum "prover-android-$VERSION.aar")"
+          echo "recorded: $recorded"
+          echo "uploaded: $actual"
+          [ "$recorded" = "$actual" ] || { echo "the React Native tarball names another AAR"; exit 1; }
+
+      # The React Native tarball names the xcframework archive its podspec will
+      # accept; it must be the archive this release uploads.
+      - name: The React Native package names this release's xcframework archive
+        run: |
+          recorded="$(tar -xOzf "assets/cardananium-prover-react-native-$VERSION.tgz" package/ios/Pnp.xcframework.zip.sha256)"
+          actual="$(cd assets && sha256sum Pnp.xcframework.zip)"
+          echo "recorded: $recorded"
+          echo "uploaded: $actual"
+          [ "$recorded" = "$actual" ] || { echo "the React Native tarball names another Pnp.xcframework.zip"; exit 1; }
+
+      - name: SHA256SUMS
+        working-directory: assets
+        run: |
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: assets/*
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" assets/* \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "$GITHUB_REF_NAME" \
+            --notes "Party Night Prover $VERSION. SHA256SUMS lists every asset."

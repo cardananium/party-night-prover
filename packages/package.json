@@ -1,0 +1,30 @@
+{
+  "name": "@cardananium/prover-packages",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cardananium/party-night-prover.git",
+    "directory": "packages"
+  },
+  "private": true,
+  "description": "Distribution layer: the prover as installable packages for the web, an MV3 extension and React Native",
+  "workspaces": [
+    "core",
+    "web",
+    "chrome",
+    "react-native"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "gate": "node scripts/pack-gate.mjs",
+    "sync-artefacts": "node scripts/sync-artefacts.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  }
+}

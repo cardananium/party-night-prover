@@ -1,0 +1,85 @@
+[package]
+name = "pnp-store"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The paged prover's store: typed columns over a positional byte blob (memory, file, sealed, tiered), streamed in blocks and windows, with the checkpoint journal and an XChaCha20-Poly1305 implementation for the sealed scratch"
+
+[features]
+# wasm32 only: seal with this crate's simd128 XChaCha20-Poly1305
+# (src/xchacha.rs) instead of the `chacha20poly1305` crate's portable code —
+# the same bytes at 2.8x the rate in V8. A module built with it does not
+# validate on an engine without WebAssembly SIMD (before Chrome 91, Firefox
+# 89, Safari 16.4), which is why it is a feature and not the wasm32 default.
+# Elsewhere it changes nothing.
+seal-simd = []
+
+[dependencies]
+# Block, window and run sizes from a budget (`Budget`), re-exported here; the
+# admission model derives from the same crate.
+pnp-budget.workspace = true
+# The element encodings: `SerdeObject::write_raw` / `from_raw_bytes_unchecked`
+# on both lines' `Fq` and `G1Affine`. Named, not featured, for the same reason
+# pnp-keygen names them: a build of this crate alone must have both.
+midnight-curves.workspace = true
+midnight-curves-v1.workspace = true
+ff.workspace = true
+group.workspace = true
+# The session key of `SealedBlob` comes from the platform CSPRNG through
+# `OsRng::try_fill_bytes`, which returns an error rather than panicking when the
+# platform has none. On wasm32-unknown-unknown the curve crate already turns on
+# `getrandom/js`.
+rand_core.workspace = true
+# Authenticated encryption per chunk. XChaCha20-Poly1305 for its 24-byte nonce,
+# which holds (session, chunk, generation) in the clear without a KDF. No
+# `alloc` (the detached in-place API needs none) and no `getrandom` (the key is
+# drawn above, fallibly).
+chacha20poly1305 = { version = "0.10.1", default-features = false }
+# To wipe the key bytes once the cipher holds its own copy.
+zeroize = "1"
+# The checkpoint journal's per-record checksum: a payload's SHA-256 in its
+# header, so a torn write is detected and the previous record kept — the same
+# guard the wasm key-index header uses.
+sha2.workspace = true
+# The whole path of `SealedBlob` seals the chunks of one store stage in
+# parallel — rayon over the chunks, the device call after the join on the
+# calling thread, the rule every pass keeps. On a wasm32 build without
+# threads rayon runs the span on the current thread.
+rayon = "1"
+# The cooperative cancel checkpoint the passes call once per block. The seam's
+# core is host-free — blst, rayon and libc — so this adds nothing to any
+# target's closure that the store's own curve dependency had not.
+pnp-accel-core.workspace = true
+
+# AES-256-GCM for the sealed scratch where the CPU has AES and carry-less
+# multiply (`SealCipher::preferred`), with the session subkeys from its
+# HKDF-SHA256. aws-lc rather than ring: 9.0 against 7.6 GB/s a thread on a
+# recent laptop CPU, and it wipes the expanded key when the key drops
+# (OPENSSL_free cleanses), as the sealed scratch requires of its key. Already in
+# every native host's tree (rustls, through reqwest's default provider), so no
+# new library and no new licence; not on wasm32, where the browser has no AES
+# instructions and XChaCha stays, nor in the static musl rig (ci/cross-build.sh
+# linux-musl builds C freestanding).
+[target.'cfg(not(any(target_arch = "wasm32", target_env = "musl")))'.dependencies]
+aws-lc-rs = { version = "1.18.1", default-features = false, features = ["aws-lc-sys"] }
+
+# The page-cache hints of `FileBlob` (`posix_fadvise`: `WILLNEED` for the
+# ranges a pass announced, `DONTNEED` behind a scratch when the host asks;
+# on Apple `fcntl(F_RDADVISE)` for the announced ranges when the host
+# asks) through rustix's safe wrappers — this crate
+# forbids `unsafe`. Already in the lock (a transitive dependency); the
+# features are the ones the wrappers need and no more.
+[target.'cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))'.dependencies]
+rustix = { version = "1", default-features = false, features = ["fs", "std"] }
+
+[dev-dependencies]
+rand.workspace = true
+rand_chacha.workspace = true
+
+# tests/seal_cipher.rs: ring's HKDF and AES-256-GCM as the independent check of
+# the store's AES bytes (ring is in the tree through rustls). Native only.
+[target.'cfg(not(any(target_arch = "wasm32", target_env = "musl")))'.dev-dependencies]
+ring = "0.17.14"

@@ -1,0 +1,23 @@
+{
+  "// why": "Type-checks the guides' snippets against the declaration files the four packages ship (built by scripts/typedoc.sh or `npm run build` in packages/). `react-native` resolves to the package's own stub. Every .ts file here is checked; the Rust snippets sit beside them and are compiled by the crate pnp-doc-snippets.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable", "WebWorker"],
+    "types": [],
+    "baseUrl": ".",
+    "paths": {
+      "@cardananium/prover-web": ["../../packages/web/dist/index"],
+      "@cardananium/prover-core": ["../../packages/core/dist/index"],
+      "@cardananium/prover-core/*": ["../../packages/core/dist/*"],
+      "@cardananium/prover-chrome": ["../../packages/chrome/dist/index"],
+      "@cardananium/prover-react-native": ["../../packages/react-native/dist/index"],
+      "react-native": ["../../packages/react-native/types/react-native-stub"]
+    }
+  },
+  "include": ["*.ts"]
+}

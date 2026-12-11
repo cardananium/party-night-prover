@@ -1,0 +1,17 @@
+# pnp-conformance/fixtures/tx — the pins of the ledger 8 transaction fixtures. The bytes
+# are not in the repository: they are made from midnight-ledger 8.1.0's own builders and
+# test state (fixed seeds) into the fixture cache's conformance/tx by
+#   cargo run --release -p pnp-conformance --features tx --example fixtures -- --tx <cache>/conformance/tx
+# which ci/fetch-fixtures.sh runs and then checks against the lines below. The walks
+# (*.walk) and keys.txt beside this file are pins as well; goldens/tx.txt holds the
+# proven transactions' digests.
+#
+# path bytes sha256
+shielded-transfer.unproven 3459 4b9f1cd17cd865f703762c9c48b7a2deb41705489db33c529e472fed4f9d7232
+fallible-transfer.unproven 4197 8ba32848f93b2066ca80950f3baed8ea1b3d3d352e8bf21cd59acd0a0ece956e
+contract-call.unproven 1761 b5446b221ee28d2e3ac579a49c89a57e7168f1e5de664a0f55fca20552590961
+claim-rewards.unproven 220 16102cbf222b9b05a6226a6b5f10ec305e94ae91ed2628708b53ee0394e18988
+empty-offer.unproven 1389 b2cc951b22c71a468d4ae80295c0919f1f7c59f3c69d3b4539e31dae461da5cc
+guaranteed-only.unproven 1475 70c1610f98b99ff780f5ac2bdffce3faa9b18da7fc1dc15e9b4edcc41a57474c
+keys/count.bzkir 495 83a70638276c8a083002d05f7ad81079b04d8a857fc86badc7c9cb3591a82017
+keys/count.verifier 1351 cd789c213f4adada5df1bcfbb7eabe50a00e06d6a2599ba407eebc53675d413e

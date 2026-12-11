@@ -1,0 +1,71 @@
+{
+  "name": "@cardananium/prover-chrome",
+  "version": "0.1.0",
+  "description": "The prover inside an MV3 extension: PnpClient (prove / check / estimate from a service worker, a page or a content script over chrome.runtime messaging, with progress and cancel), the offscreen document that hosts @cardananium/prover-web's Prover, pnp-copy-assets to put the wasm, the loader, the worker and the GPU agent into your bundle, and the manifest fragment.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cardananium/party-night-prover.git",
+    "directory": "packages/chrome"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "default": "./dist/client.js"
+    },
+    "./offscreen": {
+      "types": "./dist/offscreen.d.ts",
+      "default": "./dist/offscreen.js"
+    },
+    "./protocol": {
+      "types": "./dist/protocol.d.ts",
+      "default": "./dist/protocol.js"
+    },
+    "./manifest.fragment.json": "./manifest.fragment.json",
+    "./offscreen.html": "./offscreen.html",
+    "./paged": {
+      "types": "./dist/paged.d.ts",
+      "default": "./dist/paged.js"
+    },
+    "./tx": {
+      "types": "./dist/tx.d.ts",
+      "default": "./dist/tx.js"
+    },
+    "./unstable": {
+      "types": "./dist/unstable.d.ts",
+      "default": "./dist/unstable.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "pnp-copy-assets": "./bin/pnp-copy-assets.mjs"
+  },
+  "files": [
+    "dist",
+    "bin",
+    "manifest.fragment.json",
+    "offscreen.html",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test test/*.test.mjs",
+    "example": "node example/build.mjs"
+  },
+  "dependencies": {
+    "@cardananium/prover-core": "^0.1.0",
+    "@cardananium/prover-web": "^0.1.0"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.270"
+  }
+}

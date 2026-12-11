@@ -1,0 +1,14 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>bench: Midnight's wasm prover</title>
+<!-- The ledger's wasm-bindgen snippets import their own package as "#self" (the
+     package.json "imports" map a bundler would read); without a bundler the page
+     maps it to the glue module. -->
+<script type="importmap">
+{ "imports": { "#self": "/mn/@midnightntwrk/ledger-v9/midnight_ledger_wasm_v9_bg.js" } }
+</script>
+</head>
+<body><pre id="log"></pre><script type="module" src="./midnight.mjs"></script></body>
+</html>

@@ -1,0 +1,323 @@
+/* The home page: the docs sidebar on the left; a short greeting, the budget figure, why it exists, what it solves, where it runs and the chapters. */
+
+.page {
+  display: flex;
+  width: 100%;
+  flex: 1 0 auto;
+}
+
+/* The same frame as a docs page's sidebar (DocRoot/Layout/Sidebar). */
+.sidebar {
+  display: none;
+}
+
+@media (min-width: 997px) {
+  .sidebar {
+    display: block;
+    flex: none;
+    width: var(--doc-sidebar-width, 300px);
+    margin-top: calc(-1 * var(--ifm-navbar-height));
+    border-right: 1px solid var(--ifm-toc-border-color);
+    clip-path: inset(0);
+  }
+
+  .sidebarViewport {
+    position: sticky;
+    top: 0;
+    height: 100%;
+    max-height: 100vh;
+  }
+}
+
+.main {
+  position: relative;
+  isolation: isolate;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* A soft light at the top of the column, in the accent and the logo's amber. */
+.main::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 26rem;
+  background:
+    radial-gradient(40rem 16rem at 12% 0%, color-mix(in srgb, var(--ifm-color-primary) 12%, transparent), transparent 70%),
+    radial-gradient(28rem 12rem at 88% 0%, color-mix(in srgb, #ffd166 9%, transparent), transparent 70%);
+  pointer-events: none;
+}
+
+.content {
+  max-width: 58rem;
+  margin: 0 auto;
+  padding: 2.75rem 2.5rem 4rem;
+}
+
+/* Greeting */
+
+.greeting {
+  container-type: inline-size;
+  padding: 0.5rem 0 2.25rem;
+}
+
+/* The text and the picture: the picture beside the text where the column is wide enough,
+   and under the buttons where it is not. */
+.hero {
+  display: grid;
+  gap: 1.75rem;
+  margin-bottom: 1.75rem;
+}
+
+.heroArt {
+  width: min(100%, 27rem);
+  margin: 0 auto;
+}
+
+@container (min-width: 46rem) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 25.5rem);
+    align-items: center;
+    gap: 2rem;
+  }
+
+  .heroArt {
+    width: 100%;
+  }
+}
+
+.preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  margin-bottom: 1.1rem;
+  font-size: 0.85rem;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.previewLink {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.previewTag {
+  padding: 0.1rem 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--ifm-color-primary) 45%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ifm-color-primary) 8%, transparent);
+  color: var(--ifm-color-primary);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.title {
+  margin-bottom: 0.75rem;
+  font-size: 2.5rem;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+}
+
+.lead {
+  max-width: 42rem;
+  margin-bottom: 0.6rem;
+  font-size: 1.3rem;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: -0.005em;
+  color: var(--ifm-color-emphasis-900);
+}
+
+.sublead {
+  max-width: 42rem;
+  margin-bottom: 1.5rem;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+/* Sections */
+
+.section {
+  padding-top: 2.25rem;
+  border-top: 1px solid var(--ifm-toc-border-color);
+  margin-top: 0.25rem;
+}
+
+.section + .section {
+  margin-top: 2.5rem;
+}
+
+.sectionTitle {
+  margin-bottom: 0.4rem;
+  font-size: 1.45rem;
+  letter-spacing: -0.015em;
+}
+
+.sectionIntro {
+  max-width: 50rem;
+  margin-bottom: 1.25rem;
+  color: var(--ifm-color-emphasis-700);
+}
+
+/* Where to look */
+
+.group + .group {
+  margin-top: 2rem;
+}
+
+.groupHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.75rem;
+  margin-bottom: 0.8rem;
+}
+
+.groupTitle {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ifm-color-primary);
+}
+
+.groupIntro {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.overview {
+  margin-left: auto;
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cards > li {
+  display: flex;
+  margin: 0;
+}
+
+.card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.9rem 1rem 1rem;
+  border: 1px solid var(--ifm-color-emphasis-200);
+  border-radius: 10px;
+  background: var(--ifm-background-surface-color);
+  color: inherit;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
+  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.card:hover {
+  border-color: color-mix(in srgb, var(--ifm-color-primary) 60%, transparent);
+  box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--ifm-color-primary) 40%, transparent);
+  color: inherit;
+  text-decoration: none;
+  transform: translateY(-1px);
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: 2px;
+}
+
+.cardTitle {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-weight: 650;
+  color: var(--ifm-color-emphasis-900);
+}
+
+.cardArrow {
+  color: var(--ifm-color-primary);
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.card:hover .cardArrow,
+.card:focus-visible .cardArrow {
+  opacity: 1;
+  transform: none;
+}
+
+.cardText {
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: auto;
+  padding-top: 0.35rem;
+}
+
+.tag {
+  padding: 0 0.45rem;
+  border-radius: 6px;
+  background: var(--ifm-color-emphasis-100);
+  color: var(--ifm-color-emphasis-700);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.7rem;
+  line-height: 1.6;
+}
+
+@media (max-width: 996px) {
+  .content {
+    padding: 1.75rem 1rem 3rem;
+  }
+
+  .title {
+    font-size: 2rem;
+  }
+
+  .lead {
+    font-size: 1.15rem;
+  }
+
+  .overview {
+    margin-left: 0;
+    white-space: normal;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .cardArrow {
+    transition: none;
+  }
+
+  .card:hover {
+    transform: none;
+  }
+}

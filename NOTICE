@@ -1,0 +1,131 @@
+Party Night Prover
+Copyright 2025-2026 The Party Night Prover authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes software adapted from, or derived from, the third-party
+projects listed below, and links against third-party libraries that are listed
+in THIRD_PARTY.md. Every file adapted from another project carries a header
+comment that names the upstream crate, its version and licence, and states that
+the file was modified. The upstream copyright notices are retained there.
+
+
+1. Midnight Foundation sources (Apache License, Version 2.0)
+
+   Copyright (C) Midnight Foundation
+   https://github.com/midnightntwrk/midnight-ledger
+   https://github.com/midnightntwrk/midnight-zkir
+
+   The following files are adapted from the out-of-circuit interpreter and
+   the serialisation of the Midnight zero-knowledge intermediate
+   representation, and from the Midnight ledger's test utilities.
+
+   - midnight-zkir 3.2.0, src/ir_vm.rs
+       rust/crates/prover/pnp-zkir-v3-vm/src/lib.rs
+   - midnight-zkir 2.2.0, src/ir_vm.rs
+       rust/crates/prover/pnp-zkir-v3-vm/src/v2.rs
+       rust/crates/prover/pnp-zkir-vm/src/lib.rs
+   - midnight-zkir 2.1.0, src/ir.rs (the Instruction enum), with
+     midnight-serialize 1.1.0 and midnight-serialize-macros 1.0.0 (the
+     framing)
+       rust/crates/plan/pnp-admit/src/ir.rs
+   - midnight-serialize 1.0.0, src/util.rs (ScaleBigInt::deserialize)
+       rust/crates/plan/pnp-admit/src/scale.rs
+   - midnight-ledger 8.1.0, src/test_utilities.rs (TestState::balance_tx,
+     the dust loop)
+       rust/crates/test/pnp-workload/src/tx.rs
+   - midnight-ledger-v9 1.0.1, src/test_utilities.rs (the same loop)
+       rust/crates/test/pnp-ledger9-fixtures/src/lib.rs
+
+   The file rust/crates/prover/pnp-zkir-v3-vm/src/allocation.rs is original
+   to this project: the upstream crates contain no counterpart.
+
+
+2. midnight-proofs (MIT OR Apache-2.0; used here under the Apache License,
+   Version 2.0)
+
+   midnight-proofs 0.7.2 and 0.8.2, https://crates.io/crates/midnight-proofs
+
+   midnight-proofs is itself derived from halo2. Its LICENSE-MIT carries the
+   notices "Copyright (c) 2020-2022 The Electric Coin Company" and "Copyright
+   (c) 2022 The Halo 2 developers".
+
+   This project's own prover is a transcription of midnight-proofs' prover
+   (plonk/prover.rs, the lookup, permutation, vanishing and trash provers,
+   plonk/evaluation.rs and the KZG multi-open), of its key generation
+   (plonk/keygen.rs and plonk/permutation/keygen.rs), of its evaluation domain
+   (poly/domain.rs, EvaluationDomain), and of its circuit model
+   (plonk::Expression and the accessors of ConstraintSystem). It uses
+   midnight-proofs only as a frontend library for circuits, transcripts and
+   curves.
+
+       rust/crates/prover/pnp-prover/src/lib.rs
+       rust/crates/prover/pnp-prover/src/core.rs
+       rust/crates/prover/pnp-prover/src/line.rs
+       rust/crates/prover/pnp-keygen/src/lib.rs
+       rust/crates/prover/pnp-keygen/src/core.rs
+       rust/crates/prover/pnp-keygen/src/line.rs
+       rust/crates/prover/pnp-domain/src/lib.rs
+       rust/crates/prover/pnp-ir/src/lib.rs
+
+   The control circuit in rust/crates/test/pnp-workload/src/synthetic.rs is
+   adapted from midnight-proofs 0.8.2, benches/plonk.rs.
+
+
+3. midnight-curves (MIT OR Apache-2.0; used here under the Apache License,
+   Version 2.0)
+
+   midnight-curves 0.3.1, https://github.com/midnightntwrk/midnight-zk
+
+   The bit reversal and the recursive radix-2 butterfly of the evaluation
+   domain's FFT follow midnight-curves' src/fft.rs
+   (rust/crates/prover/pnp-domain/src/lib.rs).
+
+   midnight-curves states in its README that it builds on Supranational's blst,
+   on the blstrs wrapper of the Filecoin team and on the Zcash team's JubJub
+   implementation. Its LICENSE-APACHE carries the notice "Copyright (c) 2020
+   Friedel Ziegelmayer".
+
+
+4. blst (Apache License, Version 2.0)
+
+   Copyright Supranational LLC
+   blst 0.3.17, https://github.com/supranational/blst
+
+   The window-size heuristic, the grid sizing and the tile layout of this
+   project's multi-scalar multiplication seam are adapted from blst's
+   bindings/rust/src/pippenger.rs, and the tiles are driven by this project's
+   thread pool instead of blst's
+   (rust/crates/seam/pnp-accel-core/src/lib.rs).
+
+
+5. Modified forks of dependencies
+
+   Two dependencies are built from modified forks, which the workspace selects
+   through [patch.crates-io] in rust/Cargo.toml, as git dependencies at a
+   pinned revision. The forks are maintained as public repositories under the
+   cardananium GitHub organisation (github.com/cardananium/blst and
+   github.com/cardananium/midnight-zk). Their modified files carry
+   prominent notices of the changes, as the Apache License, Version 2.0,
+   section 4(b) requires.
+
+   - blst, branch wasm32-mont. Upstream: https://github.com/supranational/blst
+     (Apache License, Version 2.0; Copyright Supranational LLC), the master
+     branch at v0.3.17 plus three unreleased upstream commits. Modified:
+     src/no_asm.h gains a lazy-carry Montgomery multiplication, and unrolled
+     addition, subtraction, conditional negation, shifts and multiplication by
+     three, for 32-bit limbs, which is the path wasm32 takes because it has no
+     assembly. Added: build/test_mont32.c (a test of those routines against
+     the generic loop) and CHANGES-wasm32.md (the notice of modification).
+     Targets that use blst's assembly (x86_64, aarch64) are not affected, and
+     the results are bit-identical to the generic code.
+
+   - midnight-zk, branch curves-blst-asm, of which the workspace uses
+     the midnight-curves crate in curves/. Upstream:
+     https://github.com/midnightntwrk/midnight-zk at the commit midnight-curves
+     0.3.1 was published from (see section 3). Modified:
+     curves/src/bls12_381/fq.rs computes the
+     addition, subtraction and negation of the scalar field element Fq on
+     aarch64 with blst's own instruction sequences as inline assembly instead
+     of calls to blst_fr_add, blst_fr_sub and blst_fr_cneg, and adds tests that
+     compare them with those functions. Other targets are unchanged.

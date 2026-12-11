@@ -1,0 +1,18 @@
+{
+  "//": "Merge these keys into your manifest.json. Each line below was measured in the reference extension (web/ext), not read from the docs.",
+
+  "//permissions": "offscreen: the proof runs in an offscreen document's dedicated worker — the service worker has no Worker constructor and is killed after ~60 s of unbroken work. unlimitedStorage: the OPFS pool holds the deployed keys and SRS (30 MiB at k<=15, 6.4 GiB for the k=25 SRS) and the sealed scratch; the default quota is not a promise (40 GiB of sync-handle writes went through against a 10 GiB estimate).",
+  "permissions": ["offscreen", "unlimitedStorage"],
+
+  "//host_permissions": "Where the artefacts are fetched from: the network's bucket (the manifest's default source) and, for a local mirror, its origin. srs.midnight.network is ledger-9's (the default network); the S3 bucket is testnet-02's (ledger 8, legacy, for local networks): keep the one your network uses. The offscreen page is require-corp, so a mirror must answer with Access-Control-Allow-Origin: * or Cross-Origin-Resource-Policy: cross-origin.",
+  "host_permissions": ["https://srs.midnight.network/*", "https://midnight-s3-fileshare-dev-eu-west-1.s3.eu-west-1.amazonaws.com/*"],
+
+  "//content_security_policy": "Without 'wasm-unsafe-eval', WebAssembly.compile throws a CompileError in the extension page and the service worker alike: the default MV3 policy does not enable WebAssembly.",
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
+
+  "//cross_origin": "Opts the extension origin into cross-origin isolation: extension PAGES (the offscreen document, a popup) get crossOriginIsolated = true, which is what buys a SharedArrayBuffer — the thread pool, the GPU ring and the cooperative cancel cell. The service worker does not get it and needs none of them.",
+  "cross_origin_embedder_policy": { "value": "require-corp" },
+  "cross_origin_opener_policy": { "value": "same-origin" }
+}

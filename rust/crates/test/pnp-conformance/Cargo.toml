@@ -1,0 +1,80 @@
+[package]
+name = "pnp-conformance"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The conformance gate: committed goldens for the proof bytes of both prover lines, the deployed circuits and the transaction fixtures, and the checks that hold every accelerator to the CPU reference"
+
+[dependencies]
+pnp-keygen.workspace = true
+pnp-prover.workspace = true
+pnp-domain.workspace = true
+pnp-workload.workspace = true
+# The 0.7 line reaches this crate through `pnp-relation`, which compiles ONE
+# relation source against both lines — see `src/v1.rs`.
+pnp-relation.workspace = true
+pnp-accel.workspace = true
+# The periphery counters are stated in the version-agnostic core, because the
+# SRS cache and the zero filter serve both prover lines from one place; its
+# test hook turns the SRS cache off for the stock arm (`proof-hash
+# --no-srs-cache`, tests/silent_fault.rs).
+pnp-accel-core = { workspace = true, features = ["test-support"] }
+# The paged producers' budget.
+pnp-store.workspace = true
+midnight-proofs.workspace = true
+midnight-curves.workspace = true
+midnight-zk-stdlib.workspace = true
+
+ff.workspace = true
+group.workspace = true
+rand.workspace = true
+rand_chacha.workspace = true
+sha2.workspace = true
+blake2b_simd.workspace = true
+rayon = "1.10"
+
+# The deployed circuits as a fixture: the 0.7.1 line, the
+# proof server's key material from the zk-params cache, the preimages from
+# fixtures/deployed. Off by default so the wasm host (which depends on this
+# crate) never sees the ledger stack.
+pnp-zk-params = { path = "../../tx/pnp-zk-params", optional = true }
+pnp-zkir-vm = { path = "../../prover/pnp-zkir-vm", optional = true }
+midnight-zkir = { version = "=2.2.0", optional = true }
+midnight-transient-crypto = { version = "=2.2.0", optional = true }
+midnight-serialize = { version = "1.1.0", optional = true }
+midnight-zk-stdlib-v1 = { workspace = true, optional = true }
+midnight-proofs-v1 = { workspace = true, optional = true, features = ["circuit-params", "committed-instances"] }
+midnight-curves-v1 = { workspace = true, optional = true }
+flate2 = { version = "1", optional = true }
+pollster = { version = "0.4", optional = true }
+# The fixture cache (`ci/fetch-fixtures.sh`): the transaction fixtures and the
+# preimages are read from there, never from the repository.
+pnp-fixtures = { workspace = true, optional = true }
+
+# The transaction gate (`src/tx.rs`, `tests/tx_goldens.rs`).
+# The ledger's types reach this crate through `pnp-workload/tx`; named here for
+# the split (`base-crypto`'s `SplittableRng`) and the fee diagnostic example.
+# Every version is the one Cargo.lock already resolves for `midnight-ledger 8.1.3`.
+midnight-ledger = { version = "=8.1.3", features = ["test-utilities"], optional = true }
+midnight-base-crypto = { version = "=1.1.1", optional = true }
+
+[features]
+deployed = [
+  "pnp-workload/deployed",
+  "dep:pnp-zk-params", "dep:pnp-zkir-vm", "dep:midnight-zkir", "dep:midnight-transient-crypto",
+  "dep:midnight-serialize", "dep:midnight-zk-stdlib-v1", "dep:midnight-proofs-v1",
+  "dep:midnight-curves-v1", "dep:flate2", "dep:pollster", "dep:pnp-fixtures",
+]
+tx = ["deployed", "pnp-workload/tx", "dep:midnight-ledger", "dep:midnight-base-crypto"]
+
+[[bin]]
+name = "proof-hash"
+path = "src/bin/proof-hash.rs"
+
+# Makes the ledger 8 fixture sets in the fixture cache (ci/fetch-fixtures.sh).
+[[example]]
+name = "fixtures"
+required-features = ["tx"]

@@ -1,0 +1,129 @@
+# npm, when a release is published.
+#
+# release.yml makes a DRAFT GitHub Release from a tag v<version>. A draft's
+# assets answer 404 to anyone but the repository's maintainers, so the React
+# Native package, whose Gradle module downloads the release's AAR, must not
+# reach npm before the draft is published. This workflow runs on that event,
+# which makes publishing the draft the one deliberate step of a release: it
+# publishes the five tarballs the release carries, after checking that the
+# release is no longer a draft, that the AAR's public download URL answers
+# without credentials, and that each tarball and the AAR is listed in the
+# release's SHA256SUMS and carries the build provenance release.yml attested
+# for this tag (assets and SHA256SUMS can be replaced by anyone with write
+# access; the attestation cannot). A rerun skips the packages already on npm,
+# and a prerelease (v<x.y.z>-<suffix>) is published under the dist-tag `next`.
+#
+# Trusted publishing (OIDC): no npm token is stored. OFF until a maintainer has
+#   * created the five packages on npmjs.com (trusted publishing is configured
+#     per existing package, so the first publish of each is by hand),
+#   * added this repository, this workflow file (publish-npm.yml) and the
+#     environment `release` as each package's trusted publisher,
+#   * set the repository variable PNP_NPM_PUBLISH to `true` (a name chosen
+#     here; nothing else reads it).
+# Packages go out in dependency order: core, web, chrome, react-native,
+# react-native-src (the React Native package that builds the prover from its
+# Rust sources; it downloads nothing, but goes last with its sibling).
+#
+# DRAFT like the other workflows: every `uses:` below names a version tag to be
+# pinned to its full commit SHA (the list is in ci.yml's header).
+
+name: publish-npm
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-npm-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "24"
+
+jobs:
+  npm:
+    if: vars.PNP_NPM_PUBLISH == 'true' && startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+      attestations: read
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          registry-url: https://registry.npmjs.org
+
+      - name: The tag and every package name one version
+        run: echo "VERSION=$(scripts/ci/release-version.sh "$TAG")" >> "$GITHUB_ENV"
+
+      - name: The release is published and its AAR is public
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = false ] \
+            || { echo "the release $TAG is still a draft"; exit 1; }
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/prover-android-$VERSION.aar"
+          code="$(curl -sS -o /dev/null -w '%{http_code}' -L -I "$url")"
+          [ "$code" = 200 ] || { echo "$url answers $code without credentials"; exit 1; }
+          echo "$url answers 200"
+
+      # The release's assets can be replaced by anyone who can write to the
+      # repository, SHA256SUMS with them, so they are trusted only with the
+      # build provenance release.yml attested when it built them from this tag.
+      # SHA256SUMS must list every file downloaded (no --ignore-missing).
+      - name: The release's tarballs and AAR, as release.yml built them from this tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir npm-out
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir npm-out \
+            --pattern 'cardananium-prover-*.tgz' --pattern SHA256SUMS --pattern "prover-android-$VERSION.aar"
+          for name in core web chrome react-native react-native-src; do
+            [ -f "npm-out/cardananium-prover-$name-$VERSION.tgz" ] || { echo "the release has no cardananium-prover-$name-$VERSION.tgz"; exit 1; }
+          done
+          # The commit the tag names, checked out above: the attestation must be
+          # of a build of exactly that source, on a GitHub-hosted runner.
+          digest="$(git rev-parse HEAD)"
+          cd npm-out
+          for f in *.tgz "prover-android-$VERSION.aar"; do
+            line="$(awk -v f="$f" '$2 == f || $2 == "*" f' SHA256SUMS)"
+            [ -n "$line" ] || { echo "SHA256SUMS does not list $f"; exit 1; }
+            echo "$line" | sha256sum --check --strict
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-ref "refs/tags/$TAG" --source-digest "$digest" --deny-self-hosted-runners
+          done
+          recorded="$(tar -xOzf "cardananium-prover-react-native-$VERSION.tgz" package/android/prover-android.aar.sha256)"
+          [ "$recorded" = "$(sha256sum "prover-android-$VERSION.aar")" ] \
+            || { echo "the React Native tarball names another AAR than the release's"; exit 1; }
+
+      # Trusted publishing needs npm 11.5.1 or newer.
+      - name: npm with trusted publishing
+        run: npm install --global npm@11.20.0
+
+      # A rerun skips what an earlier run published; a prerelease (a version
+      # with a -suffix) goes to the dist-tag `next`, never `latest`.
+      - name: Publish
+        run: |
+          dist_tag=()
+          case "$VERSION" in *-*) dist_tag=(--tag next) ;; esac
+          for name in core web chrome react-native react-native-src; do
+            if npm view "@cardananium/prover-$name@$VERSION" version >/dev/null 2>&1; then
+              echo "@cardananium/prover-$name@$VERSION is already on npm; skipped"
+              continue
+            fi
+            npm publish "npm-out/cardananium-prover-$name-$VERSION.tgz" --provenance --access public "${dist_tag[@]}"
+          done

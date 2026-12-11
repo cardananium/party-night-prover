@@ -1,0 +1,73 @@
+{
+  "externalCircuits": [
+    {
+      "files": [
+        {
+          "bytes": 1774754,
+          "path": "keys/count.prover",
+          "sha256": "8ca26638f11293996d10c81304896d4d633ac41f1f4e0652829aad9fe533b839"
+        },
+        {
+          "bytes": 1353,
+          "path": "keys/count.verifier",
+          "sha256": "e2940b493181501cb4c0b5c95c264d3293a6e39df84582aa24317a102026b0c3"
+        },
+        {
+          "bytes": 2514,
+          "path": "keys/count.bzkir",
+          "sha256": "2a8fac04a7ce3fa4f9d2f1cdb8bd22ef75e3797184c301145970ae66ff355b7b"
+        }
+      ],
+      "k": 11,
+      "location": "count",
+      "zkir": 3
+    }
+  ],
+  "ledger": 9,
+  "ledgerCrate": "midnight-ledger-v9 1.0.1",
+  "syntheticTestData": true,
+  "transactions": [
+    {
+      "builderSeed": 5633,
+      "bytes": 3460,
+      "name": "shielded-transfer",
+      "path": "shielded-transfer.unproven",
+      "sha256": "eb07fea77e6d5e5430cc7b0bc15d75b60640ec3e821629cff4621181565a3afd"
+    },
+    {
+      "builderSeed": 5634,
+      "bytes": 4200,
+      "name": "fallible-transfer",
+      "path": "fallible-transfer.unproven",
+      "sha256": "6dabe7d859b50d914fe1439b2e6c042fbfd0cd0b60b38eaacd5885aa130a1e80"
+    },
+    {
+      "builderSeed": 5635,
+      "bytes": 1762,
+      "name": "contract-call",
+      "path": "contract-call.unproven",
+      "sha256": "391b0223271cd2446906e2b64c3b7e20a70ce59121e4e77cf653069dbaa4ddc3"
+    },
+    {
+      "builderSeed": 5636,
+      "bytes": 223,
+      "name": "claim-rewards",
+      "path": "claim-rewards.unproven",
+      "sha256": "ba2109833e98acd29e2e3d19c3d75238891e41d5295581d3070ac84430d18707"
+    },
+    {
+      "builderSeed": 5637,
+      "bytes": 1388,
+      "name": "empty-offer",
+      "path": "empty-offer.unproven",
+      "sha256": "685ae5d3f0dde8f8f6896d5f62597858f4d3461d32e726fdf304e04e9c3840ef"
+    },
+    {
+      "builderSeed": 5638,
+      "bytes": 1476,
+      "name": "guaranteed-only",
+      "path": "guaranteed-only.unproven",
+      "sha256": "75d5188484efa48e8a17c18ed5773b511cc12cd74dba36293ddf57ace496a13b"
+    }
+  ]
+}

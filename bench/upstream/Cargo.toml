@@ -1,0 +1,37 @@
+# Midnight's own prover, unpatched, as a benchmark arm. A crate of its own:
+# outside the rust/ workspace, outside its [patch.crates-io] (the blst and
+# midnight-curves forks), with its own Cargo.lock, pinned to the crate versions
+# compiled into the proof-server 9.0.2 container (read from that binary:
+# midnight-proofs 0.8.2 and 0.7.3, midnight-circuits 7.3.0 and 6.3.0,
+# midnight-curves 0.3.1 and 0.2.1, midnight-zkir 3.2.1, blst 0.3.16).
+[package]
+name = "upstream-prove"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+description = "Benchmark arm: midnight-ledger-v9 1.0.2's Transaction::prove with the in-process provider proof-server 9.0.2 uses, one transaction per process"
+
+[workspace]
+
+[dependencies]
+midnight-ledger-v9 = { version = "=1.0.2", features = ["proving"] }
+midnight-zkir-v2 = { package = "midnight-zkir", version = "=2.2.0" }
+midnight-zkir-v3 = { package = "midnight-zkir", version = "=3.2.1" }
+midnight-transient-crypto = "=3.1.0"
+midnight-base-crypto = "=1.1.1"
+midnight-zswap = "=9.0.1"
+midnight-storage = "=3.1.0"
+midnight-serialize = "=1.2.1"
+midnight-onchain-runtime = "=4.0.1"
+anyhow = "1"
+rand = "0.8"
+pollster = "0.4"
+serde_json = "1"
+libc = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+debug = 0

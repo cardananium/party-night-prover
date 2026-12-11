@@ -1,0 +1,21 @@
+[package]
+name = "pnp-caps"
+version = "0.1.0"
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Capability probe: what the host actually has, per platform, plus an injectable synthetic form"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[dev-dependencies]
+# For tests/agrees_with_metrics.rs only: the two crates read the same file and
+# must not drift. Neither may depend on the other outside of tests.
+pnp-metrics.workspace = true

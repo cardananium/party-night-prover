@@ -1,0 +1,14 @@
+{
+  "// why": "Built after tsconfig.loader.json: `src/index.ts` imports the loader as `@cardananium/prover-core/loader`, whose `types` is the JSDoc-derived dist/pnp-loader.d.mts. The runtime entry of the package is `src/pnp-loader.mjs` itself (no build needed for the repository's Node gates); dist/ holds the declarations, the fa\u00e7ade and the two typed modules.",
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "files": [
+    "src/index.ts",
+    "src/paged.ts",
+    "src/tx.ts",
+    "src/keys.ts"
+  ]
+}

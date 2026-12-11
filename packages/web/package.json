@@ -1,0 +1,61 @@
+{
+  "name": "@cardananium/prover-web",
+  "version": "0.1.0",
+  "description": "The prover in a page: Prover.create() spawns the worker that proves, opens the OPFS pool, fetches and verifies the deployed artefacts, starts threads when the page is cross-origin isolated and the WebGPU agent when asked; proveTransaction / checkTransaction / estimateTransaction with cancel, deadline and progress.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cardananium/party-night-prover.git",
+    "directory": "packages/web"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./worker": {
+      "types": "./dist/prover-worker.d.ts",
+      "default": "./dist/prover-worker.js"
+    },
+    "./messages": {
+      "types": "./dist/messages.d.ts",
+      "default": "./dist/messages.js"
+    },
+    "./canary": {
+      "types": "./dist/ring-canary.d.ts",
+      "default": "./dist/ring-canary.js"
+    },
+    "./assets/*": "./assets/*",
+    "./paged": {
+      "types": "./dist/paged.d.ts",
+      "default": "./dist/paged.js"
+    },
+    "./tx": {
+      "types": "./dist/tx.d.ts",
+      "default": "./dist/tx.js"
+    },
+    "./unstable": {
+      "types": "./dist/unstable.d.ts",
+      "default": "./dist/unstable.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "assets",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@cardananium/prover-core": "^0.1.0"
+  },
+  "sideEffects": false
+}

@@ -1,0 +1,12 @@
+{
+  "// why": "The loader and the ring ship as the reviewed .mjs, byte for byte (PLAN P1: `exports` point at src/). tsc only derives their .d.mts from the JSDoc — allowJs + declaration, emitDeclarationOnly, into dist/ — which `src/index.ts` (the typed façade) reaches as `@cardananium/prover-core/loader` (a package self-reference through `exports`). checkJs is off: 3 600 lines of wasm ABI work written as JavaScript, and its 560 strict findings are not what the package gates on.",
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "allowJs": true,
+    "checkJs": false,
+    "emitDeclarationOnly": true
+  },
+  "include": ["src/*.mjs"]
+}

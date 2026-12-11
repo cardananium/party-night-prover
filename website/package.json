@@ -1,0 +1,47 @@
+{
+  "name": "party-night-prover-website",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "The documentation site of Party Night Prover (Docusaurus).",
+  "scripts": {
+    "docusaurus": "docusaurus",
+    "start": "docusaurus start",
+    "build": "docusaurus build",
+    "serve": "docusaurus serve",
+    "clear": "docusaurus clear",
+    "typecheck": "tsc",
+    "c-abi": "node scripts/c-abi.mjs",
+    "rustdoc": "bash scripts/rustdoc.sh",
+    "typedoc": "bash scripts/typedoc.sh",
+    "api": "npm run rustdoc && npm run typedoc && npm run c-abi",
+    "check-links": "node scripts/check-links.mjs",
+    "test": "node --test scripts/snippets.test.mjs",
+    "snippets": "node scripts/snippets.mjs",
+    "check-snippets": "node scripts/snippets.mjs --check && tsc -p snippets/tsconfig.json",
+    "prebuild": "node scripts/snippets.mjs --check",
+    "postbuild": "node scripts/check-links.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@docusaurus/core": "3.10.2",
+    "@docusaurus/preset-classic": "3.10.2",
+    "@docusaurus/theme-mermaid": "3.10.2",
+    "@mdx-js/react": "^3.0.0",
+    "@mermaid-js/layout-elk": "^0.1.9",
+    "clsx": "^2.0.0",
+    "d3-transition": "3.0.2",
+    "prism-react-renderer": "^2.3.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@docusaurus/module-type-aliases": "3.10.2",
+    "@docusaurus/tsconfig": "3.10.2",
+    "@docusaurus/types": "3.10.2",
+    "typedoc": "^0.28.0",
+    "typescript": "~5.6.0"
+  }
+}

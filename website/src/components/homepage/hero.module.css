@@ -1,0 +1,462 @@
+/* The picture at the head of the home page and the row of figures under the buttons. The
+   picture takes only the site's tokens, so it follows the theme; the loop of the blocks is
+   switched on only where the visitor has not asked for less motion. */
+
+.art {
+  --hr-accent: var(--ifm-color-primary);
+  --hr-box: var(--ifm-background-surface-color);
+  --hr-border: var(--ifm-color-emphasis-300);
+  --hr-line: var(--ifm-color-emphasis-600);
+  --hr-text: var(--ifm-color-emphasis-900);
+  --hr-muted: var(--ifm-color-emphasis-700);
+  --hr-block: color-mix(in srgb, var(--ifm-color-emphasis-500) 9%, var(--hr-box));
+  --hr-block-edge: var(--ifm-color-emphasis-500);
+  --hr-active: color-mix(in srgb, var(--hr-accent) 22%, var(--hr-box));
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+/* The devices and what joins them to the frame */
+
+.glyph rect {
+  fill: var(--hr-box);
+  stroke: var(--hr-line);
+  stroke-width: 1.5;
+}
+
+.fine {
+  fill: none;
+  stroke: var(--ifm-color-emphasis-400);
+  stroke-width: 1.3;
+  stroke-linecap: round;
+}
+
+.dots circle {
+  fill: var(--ifm-color-emphasis-500);
+}
+
+.conn {
+  fill: none;
+  stroke: var(--hr-line);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.junction {
+  fill: var(--hr-line);
+}
+
+.device {
+  fill: color-mix(in srgb, var(--hr-accent) 4%, var(--ifm-background-color));
+  stroke: color-mix(in srgb, var(--hr-accent) 24%, var(--ifm-color-emphasis-300));
+  stroke-width: 1.3;
+}
+
+/* The memory budget and its slots */
+
+.budget {
+  fill: color-mix(in srgb, var(--hr-accent) 6%, var(--hr-box));
+  stroke: color-mix(in srgb, var(--hr-accent) 75%, var(--hr-border));
+  stroke-width: 1.7;
+}
+
+.label {
+  fill: var(--hr-text);
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.small {
+  fill: var(--hr-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.slot {
+  fill: color-mix(in srgb, var(--ifm-color-emphasis-500) 5%, transparent);
+  stroke: var(--ifm-color-emphasis-400);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+}
+
+/* The blocks in the slots, and in the loop on their way through */
+
+.mover {
+  fill: var(--hr-block);
+  stroke: var(--hr-block-edge);
+  stroke-width: 1.3;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* At rest: one block read in, one being worked on, one waiting to be written back; the
+   fourth waits in storage and is not drawn. */
+.mover0 {
+  opacity: 0;
+  transform: translate(0, 166px) scale(0.636, 0.53);
+}
+
+.mover1 {
+  transform: translate(0, 0);
+}
+
+.mover2 {
+  fill: var(--hr-active);
+  stroke: var(--hr-accent);
+  stroke-width: 1.8;
+  transform: translate(54px, 0);
+}
+
+.mover3 {
+  transform: translate(108px, 0);
+}
+
+/* The GPU and its probe */
+
+.chip rect {
+  fill: var(--hr-box);
+  stroke: var(--hr-line);
+  stroke-width: 1.5;
+}
+
+.pins {
+  fill: none;
+  stroke: var(--hr-line);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.chipText {
+  fill: var(--hr-text);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  dominant-baseline: middle;
+}
+
+.probe {
+  fill: none;
+  stroke: var(--hr-accent);
+  stroke-width: 1.6;
+  stroke-dasharray: 3.5 3.5;
+  stroke-linecap: round;
+}
+
+.probeEnd {
+  fill: var(--hr-accent);
+}
+
+/* The arrows between memory and storage, and to the proof */
+
+.arrow {
+  fill: none;
+  stroke: var(--hr-line);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.head {
+  fill: var(--hr-line);
+}
+
+/* Storage */
+
+.cylinder {
+  fill: var(--hr-box);
+  stroke: var(--hr-line);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.cylinderTop {
+  fill: none;
+  stroke: var(--hr-line);
+  stroke-width: 1.5;
+}
+
+.stored {
+  fill: var(--hr-block);
+  stroke: var(--ifm-color-emphasis-400);
+  stroke-width: 1.1;
+}
+
+.storedMark {
+  fill: color-mix(in srgb, var(--hr-accent) 10%, var(--hr-box));
+  stroke: color-mix(in srgb, var(--hr-accent) 70%, var(--hr-border));
+  stroke-width: 1.4;
+}
+
+/* The proof */
+
+.card {
+  fill: var(--hr-box);
+  stroke: color-mix(in srgb, var(--hr-accent) 60%, var(--hr-border));
+  stroke-width: 1.5;
+}
+
+.seal {
+  fill: var(--hr-accent);
+}
+
+.tick {
+  fill: none;
+  stroke: var(--hr-box);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The loop. Four blocks pass through the three slots a step at a time: read in from
+   storage, worked on, written back. Each takes one quarter of the period behind the one
+   before it; the keyframes are one block's whole way. */
+
+@media (prefers-reduced-motion: no-preference) {
+  .mover {
+    animation: hero-block 12s ease-in-out infinite;
+  }
+
+  .mover0 {
+    animation-delay: 0s;
+  }
+
+  .mover1 {
+    animation-delay: -3s;
+  }
+
+  .mover2 {
+    animation-delay: -6s;
+  }
+
+  .mover3 {
+    animation-delay: -9s;
+  }
+
+  .probe {
+    animation: hero-probe 1.6s linear infinite;
+  }
+}
+
+@keyframes hero-block {
+  0% {
+    opacity: 0;
+    transform: translate(0, 166px) scale(0.636, 0.53);
+    fill: var(--hr-block);
+    stroke: var(--hr-block-edge);
+    stroke-width: 1.3px;
+  }
+  2% {
+    opacity: 1;
+  }
+  8.75%,
+  25% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1, 1);
+    fill: var(--hr-block);
+    stroke: var(--hr-block-edge);
+    stroke-width: 1.3px;
+  }
+  33.75%,
+  50% {
+    opacity: 1;
+    transform: translate(54px, 0) scale(1, 1);
+    fill: var(--hr-active);
+    stroke: var(--hr-accent);
+    stroke-width: 1.8px;
+  }
+  58.75%,
+  75% {
+    opacity: 1;
+    transform: translate(108px, 0) scale(1, 1);
+    fill: var(--hr-block);
+    stroke: var(--hr-block-edge);
+    stroke-width: 1.3px;
+  }
+  82% {
+    opacity: 1;
+  }
+  83.75% {
+    opacity: 0;
+    transform: translate(108px, 166px) scale(0.636, 0.53);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0, 166px) scale(0.636, 0.53);
+    fill: var(--hr-block);
+    stroke: var(--hr-block-edge);
+    stroke-width: 1.3px;
+  }
+}
+
+@keyframes hero-probe {
+  to {
+    stroke-dashoffset: -7;
+  }
+}
+
+/* The figures under the buttons: a headline figure that is a link over the whole card, a line
+   under it and, below that, a second figure or the hosts, each with a link of its own that
+   sits above the card's. */
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.figures > li {
+  display: flex;
+  margin: 0;
+}
+
+.figure {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.85rem 1rem 0.95rem;
+  border: 1px solid var(--ifm-color-emphasis-200);
+  border-radius: 10px;
+  background: var(--ifm-background-surface-color);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.figure:hover {
+  border-color: color-mix(in srgb, var(--ifm-color-primary) 60%, transparent);
+  box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--ifm-color-primary) 40%, transparent);
+}
+
+/* The headline's link covers the card; links after it are raised above the cover. */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5rem;
+  color: inherit;
+}
+
+.head::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.head:hover {
+  color: inherit;
+  text-decoration: none;
+}
+
+.head:focus-visible {
+  outline: none;
+}
+
+.head:focus-visible::after {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: 2px;
+}
+
+.value {
+  font-size: 1.7rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ifm-color-primary);
+}
+
+.unit {
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ifm-color-emphasis-900);
+}
+
+.detail {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--ifm-color-emphasis-800);
+}
+
+.side,
+.hosts {
+  margin: auto 0 0;
+  padding: 0.55rem 0 0;
+  border-top: 1px solid var(--ifm-color-emphasis-200);
+}
+
+.side {
+  font-size: 0.84rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.side a,
+.host {
+  position: relative;
+  z-index: 1;
+}
+
+.hosts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  list-style: none;
+}
+
+.hosts > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 0.5rem;
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.host {
+  font-weight: 600;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.tag {
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  background: var(--ifm-color-emphasis-100);
+  color: var(--ifm-color-emphasis-800);
+  font-size: 0.72rem;
+  line-height: 1.6;
+}
+
+.figuresNote {
+  margin: 0.6rem 0 0;
+  font-size: 0.8rem;
+  color: var(--ifm-color-emphasis-700);
+}
+
+@media (max-width: 760px) {
+  .figures {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .figure {
+    transition: none;
+  }
+}

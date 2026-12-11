@@ -1,0 +1,795 @@
+# The scheduled checks: what is too slow or too wide for every pull request.
+#
+# DRAFT, for the same reasons as ci.yml: every `uses:` below names a version
+# tag that has to be pinned to its full commit SHA (the list is in ci.yml's
+# header; this file adds reactivecircus/android-emulator-runner@v2).
+# Every job here is written from the scripts it calls and has not run on a
+# hosted runner yet.
+#
+#   release-profile     the whole workspace on the real release profile (fat LTO,
+#                       one codegen unit): the goldens do not depend on the
+#                       lighter profile the pull-request jobs use
+#   ledger9             the ledger 9 tests, with the generation 10 artefacts
+#   wasm-threads        the threads modules (nightly), the GPU agent, the threads
+#                       gate with the transaction leg, and the pack gate
+#   android-emulator    an x86_64 emulator under KVM, for bytes only: the AAR's
+#                       libpnp.so through the C ABI, its golden transactions, the
+#                       prefab check, the Kotlin API's instrumented tests and the
+#                       React Native example
+#   react-native-android  the React Native example built against the AAR, both ABIs
+#   react-native-src-android, react-native-src-ios
+#                       @cardananium/prover-react-native-src packed from this commit and
+#                       installed into a copy of the example, which builds libpnp from the
+#                       package's sources: Android for both ABIs (the Gradle task), iOS for
+#                       the simulator (the pod's script phase), each from an empty cargo
+#                       target directory and then again, when cargo must compile nothing
+#   ios-simulator       the iOS simulator proving against the committed goldens
+#   ios-packages        the release-form xcframework and its archive (the checksum
+#                       in the step summary), the Swift package's tests on it, the
+#                       React Native package's iOS link test and prepack check, and
+#                       the React Native iOS example in a simulator
+#   spirv-tools         the Vulkan shaders recompiled with the NDK r27c tools and
+#                       compared with the checked-in SPIR-V
+#   linux-ceiling       a proof under a 1 GiB cgroup in Docker (exit 137 is a failure)
+#   msrv                the declared rust-version, reported, not yet enforced
+#
+# Not here, by design, as in ci.yml: physical GPUs and phones, timings, large k.
+
+name: nightly
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: true
+
+env:
+  RUST_TOOLCHAIN: "1.99.1"
+  # The threads modules need a nightly's build-std (scripts/build-wasm.sh
+  # threads): the dated nightly scripts/build-wasm.sh defaults to, the one the
+  # threads modules were built and gated with (docs/building.md). Move the
+  # three together: this file, release.yml and the script's default.
+  PNP_WASM_NIGHTLY: nightly-2026-11-01
+  NODE_VERSION: "24"
+  ANDROID_NDK_VERSION: r27c
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_RELEASE_DEBUG: "0"
+  RUST_BACKTRACE: "1"
+
+jobs:
+  # The Midnight-derived test fixtures (.github/actions/fixtures): made once per
+  # change of their pins by ci/fetch-fixtures.sh, restored by every job below
+  # that proves them, with PNP_REQUIRE_FIXTURES=1.
+  fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: fixtures
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/midnight/zk-params
+          key: zk-params-${{ hashFiles('rust/crates/tx/pnp-artefacts/manifests/*.json', 'ci/fetch-artefacts.sh') }}
+
+      - name: Fetch the network artefacts
+        run: ci/fetch-artefacts.sh
+
+      - uses: ./.github/actions/fixtures
+
+  release-profile:
+    needs: fixtures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      PNP_ALLOW_NO_GPU: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: nightly-release
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/midnight/zk-params
+          key: zk-params-${{ hashFiles('rust/crates/tx/pnp-artefacts/manifests/*.json', 'ci/fetch-artefacts.sh') }}
+
+      - name: Fetch the network artefacts
+        run: ci/fetch-artefacts.sh
+
+      - uses: ./.github/actions/fixtures
+
+      - name: Tests on the release profile, shard ${{ matrix.shard }} of 4
+        working-directory: rust
+        run: |
+          cargo nextest run --workspace --release --locked --no-fail-fast \
+            --partition count:${{ matrix.shard }}/4
+
+      - name: The byte gate on the release profile
+        if: matrix.shard == 1
+        run: ci/byte-gate.sh
+
+  ledger9:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: nightly-ledger9
+
+      - name: The ledger 9 artefact cache
+        run: echo "MIDNIGHT_PP=$HOME/.cache/midnight/zk-params-ledger9" >> "$GITHUB_ENV"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/midnight/zk-params-ledger9
+          key: zk-params-ledger9-${{ hashFiles('rust/crates/tx/pnp-artefacts/manifests/*.json') }}
+
+      # Generation 10: the ledger 9 deployed set and the SRS of k = 11..15
+      # (rust/crates/test/pnp-ledger9-fixtures/README.md).
+      - name: Fetch the ledger 9 artefacts
+        working-directory: rust
+        run: |
+          mkdir -p "$MIDNIGHT_PP"
+          cargo run --release --locked -p pnp-artefacts --example fetch -- \
+            --network ledger-9 --keys --k 11,12,13,14,15
+
+      - name: Ledger 9 tests
+        working-directory: rust
+        run: cargo test --release --locked -p pnp-ledger9-fixtures -p pnp-tx-v9
+
+  wasm-threads:
+    needs: fixtures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchains
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update \
+            --target wasm32-unknown-unknown
+          rustup default "$RUST_TOOLCHAIN"
+          rustup toolchain install "$PNP_WASM_NIGHTLY" --profile minimal --no-self-update \
+            --component rust-src --target wasm32-unknown-unknown
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Install the wasm-bindgen CLI
+        run: |
+          v="$(awk '/^name = "wasm-bindgen"$/ { getline; print }' rust/Cargo.lock | sed 's/^version = "\(.*\)"$/\1/')"
+          cargo install wasm-bindgen-cli --version "$v" --locked
+
+      - name: Fetch crates
+        run: |
+          cargo fetch --locked --manifest-path rust/Cargo.toml
+          cargo "+$PNP_WASM_NIGHTLY" fetch --locked --manifest-path rust/Cargo.toml
+
+      - name: Build the modules
+        run: |
+          scripts/build-wasm.sh host
+          scripts/build-wasm.sh threads
+          scripts/build-wasm.sh stand
+          scripts/build-wasm.sh stand-threads
+          scripts/build-wasm.sh gpu
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/midnight/zk-params
+          key: zk-params-${{ hashFiles('rust/crates/tx/pnp-artefacts/manifests/*.json', 'ci/fetch-artefacts.sh') }}
+
+      - name: Fetch the network artefacts
+        run: ci/fetch-artefacts.sh
+
+      - uses: ./.github/actions/fixtures
+        with:
+          sets: conformance/tx ledger9
+
+      - name: The threads gate, with the transaction leg
+        run: timeout --kill-after=30 3600 node e2e/node/threads-gate.mjs --tx
+
+      # The pack gate's page tests prove on both ledgers: the ledger 9 set
+      # (generation 10, in the same cache) and the host verifier its ledger 9
+      # test applies the proof with.
+      - name: The ledger 9 artefacts and verifier
+        run: |
+          cargo run --release --locked --manifest-path rust/Cargo.toml -p pnp-artefacts --example fetch -- \
+            --network ledger-9 --keys --k 11,12,13,14,15
+          cargo build --locked --manifest-path rust/Cargo.toml -p pnp-ledger9-fixtures --example verify
+
+      - name: The pack gate (core, web and chrome installed from their tarballs)
+        run: |
+          npm ci --prefix packages
+          npm run build --prefix packages
+          node packages/scripts/sync-artefacts.mjs
+          timeout --kill-after=30 2400 node packages/scripts/pack-gate.mjs --wasm web/out
+
+      - name: Cargo.lock unchanged
+        run: git diff --exit-code -- rust/Cargo.lock
+
+  # ---------------------------------------------------------------------------
+  # Android on an x86_64 emulator (KVM on the hosted Linux runner). An emulator
+  # says that the bytes are right, never how fast a phone is.
+  # ---------------------------------------------------------------------------
+  android-emulator:
+    needs: fixtures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update \
+            --target x86_64-linux-android
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: nightly-android
+
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: ${{ env.ANDROID_NDK_VERSION }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/midnight/zk-params
+          key: zk-params-${{ hashFiles('rust/crates/tx/pnp-artefacts/manifests/*.json', 'ci/fetch-artefacts.sh') }}
+
+      - name: Fetch the network artefacts
+        run: ci/fetch-artefacts.sh
+
+      - uses: ./.github/actions/fixtures
+        with:
+          sets: conformance/tx conformance/deployed ledger9
+
+      # The release AAR and the measurement AAR (whose embedded fixtures the
+      # golden checks prove), for the emulator's ABI.
+      - name: Build the AARs
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          bindings/android/gradlew -p bindings/android --no-daemon --console=plain \
+            assembleRelease -Ppnp.abis=x86_64
+          bindings/android/gradlew -p bindings/android --no-daemon --console=plain \
+            assembleRelease -Ppnp.abis=x86_64 -Ppnp.bench=true
+
+      - name: Install the example's dependencies
+        run: |
+          npm ci --prefix packages
+          npm ci --prefix packages/react-native/example
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: On the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          disk-size: 8G
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot-save -gpu swiftshader_indirect
+          script: scripts/ci/android-emulator-checks.sh
+
+  # ---------------------------------------------------------------------------
+  # The React Native example builds against the AAR: the module's Gradle task
+  # extracts it (PNP_PREBUILT_DIR), the codegen runs, the TurboModule compiles
+  # and links into the app's native library, and the JavaScript bundles.
+  # ---------------------------------------------------------------------------
+  react-native-android:
+    needs: fixtures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update \
+            --target aarch64-linux-android --target x86_64-linux-android
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: nightly-rn-android
+
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: ${{ env.ANDROID_NDK_VERSION }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Build the AAR
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: bindings/android/gradlew -p bindings/android --no-daemon --console=plain assembleRelease
+
+      - name: Install dependencies
+        run: |
+          npm ci --prefix packages
+          npm run build --prefix packages --workspace @cardananium/prover-core --workspace @cardananium/prover-react-native
+          npm ci --prefix packages/react-native/example
+
+      # The example embeds the ledger 8 shielded transfer from the fixture cache.
+      - uses: ./.github/actions/fixtures
+        with:
+          sets: conformance/tx
+
+      - name: The example's generated sources
+        working-directory: packages/react-native/example
+        run: node --no-warnings tools/generate.mjs --no-autorun
+
+      - name: app:assembleRelease against the AAR
+        working-directory: packages/react-native/example/android
+        env:
+          PNP_PREBUILT_DIR: ${{ github.workspace }}/bindings/android/prover-android/build/outputs/pnp/release
+        run: |
+          ./gradlew --no-daemon --console=plain app:assembleRelease
+          entries="$(unzip -Z1 app/build/outputs/apk/release/app-release.apk)"
+          for abi in arm64-v8a x86_64; do
+            for lib in libpnp.so libappmodules.so; do
+              [ "$(grep -cx "lib/$abi/$lib" <<< "$entries")" = 1 ] || { echo "lib/$abi/$lib is not in the APK once"; exit 1; }
+            done
+          done
+
+  # ---------------------------------------------------------------------------
+  # The React Native example built from source: @cardananium/prover-react-native-src
+  # packed from this commit (packages/scripts/react-native-src-example.sh), installed
+  # from its tarball into a copy of the example, and libpnp built by the package
+  # itself from the sources it carries, with the tools its README asks for installed
+  # first. The cargo target directory starts empty; a second build of the app must
+  # then compile nothing. The bytes are the emulator's and the simulator's smokes'
+  # (packages/scripts/{android,ios}-example.sh with PNP_EXAMPLE_PROVER=source), run
+  # where a device is at hand.
+  # ---------------------------------------------------------------------------
+  react-native-src-android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update \
+            --target aarch64-linux-android --target x86_64-linux-android
+
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: ${{ env.ANDROID_NDK_VERSION }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Pack the -src package and install it into a copy of the example
+        run: |
+          npm ci --prefix packages
+          npm run build --prefix packages --workspace @cardananium/prover-core --workspace @cardananium/prover-react-native
+          packages/scripts/react-native-src-example.sh --out "$RUNNER_TEMP/rn-src"
+          node --no-warnings "$RUNNER_TEMP/rn-src/example/tools/generate.mjs" --no-autorun \
+            --conformance "$GITHUB_WORKSPACE/rust/crates/test/pnp-conformance"
+
+      - name: app:assembleRelease, libpnp.so built from the package's sources
+        working-directory: ${{ runner.temp }}/rn-src/example/android
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          PNP_CARGO_TARGET_DIR: ${{ runner.temp }}/rn-src/cargo-target
+        run: |
+          start=$(date +%s)
+          ./gradlew --no-daemon --console=plain app:assembleRelease | tee "$RUNNER_TEMP/rn-src/first.log"
+          echo "first build: $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
+          entries="$(unzip -Z1 app/build/outputs/apk/release/app-release.apk)"
+          for abi in arm64-v8a x86_64; do
+            for lib in libpnp.so libappmodules.so; do
+              [ "$(grep -cx "lib/$abi/$lib" <<< "$entries")" = 1 ] || { echo "lib/$abi/$lib is not in the APK once"; exit 1; }
+            done
+          done
+
+      - name: A second build compiles nothing
+        working-directory: ${{ runner.temp }}/rn-src/example/android
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          PNP_CARGO_TARGET_DIR: ${{ runner.temp }}/rn-src/cargo-target
+        run: |
+          start=$(date +%s)
+          ./gradlew --no-daemon --console=plain app:assembleRelease | tee "$RUNNER_TEMP/rn-src/second.log"
+          echo "second build: $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
+          if grep -E '^ +Compiling ' "$RUNNER_TEMP/rn-src/second.log"; then echo "cargo compiled again"; exit 1; fi
+
+  react-native-src-ios:
+    # As ci.yml's swift-package job: the xcode-27 image, which carries XCODE_VERSION.
+    runs-on: xcode-27
+    timeout-minutes: 150
+    env:
+      XCODE_VERSION: "27.2"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
+          xcodebuild -version
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update \
+            --target aarch64-apple-ios --target aarch64-apple-ios-sim --component llvm-tools
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Pack the -src package and install it into a copy of the example
+        run: |
+          brew install cocoapods
+          npm ci --prefix packages
+          npm run build --prefix packages --workspace @cardananium/prover-core --workspace @cardananium/prover-react-native
+          packages/scripts/react-native-src-example.sh --out "$RUNNER_TEMP/rn-src"
+          node --no-warnings "$RUNNER_TEMP/rn-src/example/tools/generate.mjs" --no-autorun \
+            --conformance "$GITHUB_WORKSPACE/rust/crates/test/pnp-conformance"
+          echo "export NODE_BINARY=$(command -v node)" > "$RUNNER_TEMP/rn-src/example/ios/.xcode.env.local"
+
+      - name: pod install (the package checks the Rust tools)
+        working-directory: ${{ runner.temp }}/rn-src/example/ios
+        run: pod install
+
+      - name: The app for the simulator, libpnp.a built from the package's sources, twice
+        working-directory: ${{ runner.temp }}/rn-src/example
+        env:
+          PNP_CARGO_TARGET_DIR: ${{ runner.temp }}/rn-src/cargo-target
+        run: |
+          for leg in first second; do
+            start=$(date +%s)
+            xcodebuild -workspace ios/PnpExample.xcworkspace -scheme PnpExample -configuration Release \
+              -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+              -derivedDataPath "$RUNNER_TEMP/rn-src/DerivedData" \
+              COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+              build > "$RUNNER_TEMP/rn-src/xcodebuild-$leg.log" 2>&1 \
+              || { grep -n 'error:\|Undefined symbol' "$RUNNER_TEMP/rn-src/xcodebuild-$leg.log" | head -40; exit 1; }
+            echo "$leg build: $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
+            grep 'PartyNightProver:' "$RUNNER_TEMP/rn-src/xcodebuild-$leg.log" || true
+          done
+          if grep -E '^ +Compiling ' "$RUNNER_TEMP/rn-src/xcodebuild-second.log"; then echo "cargo compiled again"; exit 1; fi
+          app="$RUNNER_TEMP/rn-src/DerivedData/Build/Products/Release-iphonesimulator/PnpExample.app"
+          grep -q ' T _pnp_prove_tx$' < <(nm -g "$app/PnpExample") || { echo "the app does not link libpnp"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: react-native-src-ios
+          path: ${{ runner.temp }}/rn-src/xcodebuild-*.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+  ios-simulator:
+    needs: fixtures
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update \
+            --target aarch64-apple-ios-sim --target aarch64-apple-ios
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: nightly-ios
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/midnight/zk-params
+          key: zk-params-${{ hashFiles('rust/crates/tx/pnp-artefacts/manifests/*.json', 'ci/fetch-artefacts.sh') }}
+
+      - name: Fetch the network artefacts
+        run: ci/fetch-artefacts.sh
+
+      - uses: ./.github/actions/fixtures
+        with:
+          sets: conformance/tx conformance/deployed
+
+      - name: Cross-build for the simulator and the device
+        run: ci/cross-build.sh ios
+
+      - name: Prove in the simulator, against the committed goldens
+        run: |
+          ci/run-simulator.sh
+          ci/run-simulator.sh --deployed
+
+  # ---------------------------------------------------------------------------
+  # iOS packaging, from this commit's xcframework (scripts/build-xcframework.sh):
+  # the release form and its deterministic archive, whose SHA-256 the step
+  # summary prints (what Package.swift's releaseChecksum records before a release
+  # is tagged, when this runner image's Xcode is release.yml's), the Swift
+  # package's tests on it, the React Native package's link test, prepack check
+  # (the archive's checksum recorded, no xcframework in the tarball) and its
+  # podspec's download of the archive from a local mirror, and the React Native
+  # iOS example in a simulator on the measurement build (it proves an embedded
+  # fixture against goldens/tx.txt).
+  # ---------------------------------------------------------------------------
+  ios-packages:
+    needs: fixtures
+    # As ci.yml's swift-package job: the xcode-27 image, which carries XCODE_VERSION.
+    runs-on: xcode-27
+    timeout-minutes: 240
+    env:
+      # Equal to release.yml's ios job and ci.yml's swift-package job.
+      XCODE_VERSION: "27.2"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
+          xcodebuild -version
+
+      # The Metal compiler is a component Xcode downloads apart from Xcode.app;
+      # the bundled Metal libraries were built with the one SOURCES.sha256 names.
+      - name: The Metal Toolchain
+        run: |
+          xcodebuild -downloadComponent MetalToolchain
+          xcodebuild -showComponent MetalToolchain
+          xcrun -sdk iphoneos metal --version
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update \
+            --target aarch64-apple-ios --target aarch64-apple-ios-sim --component llvm-tools
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: nightly-ios-packages
+
+      - uses: actions/cache@v4
+        id: artefacts
+        with:
+          path: ~/.cache/midnight/zk-params
+          key: zk-params-swift-${{ hashFiles('rust/crates/tx/pnp-artefacts/manifests/*.json') }}
+
+      - name: Fetch both networks' artefacts
+        if: steps.artefacts.outputs.cache-hit != 'true'
+        run: |
+          for network in ledger-9 testnet-02; do
+            cargo run --release --locked --manifest-path rust/Cargo.toml -p pnp-artefacts --example fetch -- \
+              --network "$network" --keys --k 13,14,15
+          done
+
+      # The tests prove two fixtures from the cache; the measurement build embeds the rest.
+      - uses: ./.github/actions/fixtures
+        with:
+          sets: conformance/tx conformance/deployed ledger9
+
+      - name: The release form and its archive
+        run: |
+          scripts/build-xcframework.sh --zip --out "$RUNNER_TEMP/ios"
+          {
+            echo "Pnp.xcframework.zip, Xcode $XCODE_VERSION, $(rustc --version):"
+            echo '```'
+            cat "$RUNNER_TEMP/ios/Pnp.xcframework.zip.sha256"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The Swift package's tests on the release form (simulator)
+        run: scripts/test-swift-package.sh --prebuilt "$RUNNER_TEMP/ios" --output "$RUNNER_TEMP/swift-tests"
+
+      # The example takes the measurement build from ios/ (a checkout's own
+      # build: the package records no release archive here).
+      - name: The React Native iOS example in a simulator (measurement build)
+        run: |
+          brew install cocoapods
+          scripts/build-xcframework.sh --bench --out packages/react-native/ios
+          cd packages/react-native
+          PNP_IOS_SKIP_RUST=1 PNP_IOS_SHUTDOWN=1 PNP_IOS_OUT="$RUNNER_TEMP/rn-ios" npm run smoke:ios
+
+      - name: The React Native package's iOS library, link test and prepack check
+        run: |
+          rm -rf packages/react-native/ios/Pnp.xcframework
+          bash packages/scripts/ios-link-test.sh "$RUNNER_TEMP/ios/Pnp.xcframework"
+          ruby packages/scripts/ios-prebuilt.test.rb
+          scripts/ci/write-xcframework-checksum.sh "$RUNNER_TEMP/ios/Pnp.xcframework.zip"
+          npm ci --prefix packages
+          npm run build --prefix packages
+          # Android's AAR checksum is the release's to write; iOS's is checked.
+          PNP_PACK_WITHOUT_BINARIES=1 node packages/scripts/check-prebuilt.mjs
+          files="$(PNP_PACK_WITHOUT_BINARIES=1 npm pack --dry-run --json --prefix packages \
+            --workspace @cardananium/prover-react-native | jq -r '.[0].files[].path')"
+          grep -qx 'ios/Pnp.xcframework.zip.sha256' <<< "$files"
+          grep -qx 'ios/pnp-prebuilt.rb' <<< "$files"
+          if grep -q '^ios/Pnp\.xcframework/' <<< "$files"; then echo "the tarball carries an xcframework"; exit 1; fi
+
+      # The podspec's download, end to end, with this archive from a mirror on
+      # this machine: unpacked, it is the xcframework the build made.
+      - name: The podspec installs this archive
+        run: |
+          version="$(node -p "require('./packages/react-native/package.json').version")"
+          mirror="$RUNNER_TEMP/mirror"
+          mkdir -p "$mirror/v$version" "$RUNNER_TEMP/rn-pod/ios"
+          cp "$RUNNER_TEMP/ios/Pnp.xcframework.zip" "$mirror/v$version/"
+          cp packages/react-native/ios/Pnp.xcframework.zip.sha256 "$RUNNER_TEMP/rn-pod/ios/"
+          (cd "$mirror" && exec python3 -m http.server 18765 --bind 127.0.0.1) &
+          server=$!
+          sleep 2
+          PNP_RELEASE_BASE_URL=http://127.0.0.1:18765 PNP_ALLOW_INSECURE_RELEASE_URL=1 \
+            PNP_DOWNLOAD_CACHE="$RUNNER_TEMP/rn-pod/cache" \
+            ruby -e 'require "./packages/react-native/ios/pnp-prebuilt"
+                     puts PartyNightProverPrebuilt.ensure!(ARGV[0], ARGV[1])' "$RUNNER_TEMP/rn-pod/ios" "$version"
+          kill "$server"
+          diff -r "$RUNNER_TEMP/rn-pod/ios/Pnp.xcframework" "$RUNNER_TEMP/ios/Pnp.xcframework"
+
+      - name: Cargo.lock unchanged
+        run: git diff --exit-code -- rust/Cargo.lock
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ios-packages
+          path: |
+            ${{ runner.temp }}/swift-tests/xcodebuild.log
+            ${{ runner.temp }}/rn-ios
+          retention-days: 7
+          if-no-files-found: ignore
+
+  spirv-tools:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: ${{ env.ANDROID_NDK_VERSION }}
+
+      # The checked-in SPIR-V was compiled with the NDK r27 shader tools;
+      # recompiled with the same tools it must not change.
+      - name: Recompile the shaders and compare with the checked-in SPIR-V
+        working-directory: rust
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          PNP_VULKAN_REFRESH_PREBUILT: "1"
+        run: |
+          cargo build --locked -p pnp-vulkan
+          git diff --exit-code -- crates/gpu/pnp-vulkan/shaders/prebuilt
+
+  linux-ceiling:
+    needs: fixtures
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update \
+            --target aarch64-unknown-linux-musl
+          rustup default "$RUST_TOOLCHAIN"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/midnight/zk-params
+          key: zk-params-${{ hashFiles('rust/crates/tx/pnp-artefacts/manifests/*.json', 'ci/fetch-artefacts.sh') }}
+
+      - name: Fetch the network artefacts
+        run: ci/fetch-artefacts.sh
+
+      - uses: ./.github/actions/fixtures
+        with:
+          sets: conformance/tx conformance/deployed
+
+      # The script was written against Docker Desktop on a Mac and Homebrew's
+      # LLVM; on the runner, LLVM_BIN names the system's.
+      - name: A deployed proof under a 1 GiB cgroup
+        env:
+          LLVM_BIN: /usr/lib/llvm-18/bin
+        run: |
+          ci/linux-ceiling.sh --memory-mib 1024 --budget-mib 768 \
+            --deployed midnight/zswap/spend --runs 3
+
+  # rust-version in rust/Cargo.toml says 1.85; nothing has checked it yet, so
+  # this job reports and does not fail the run.
+  msrv:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the declared minimum toolchain
+        run: |
+          msrv="$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' rust/Cargo.toml)"
+          rustup toolchain install "$msrv" --profile minimal --no-self-update
+          echo "MSRV=$msrv" >> "$GITHUB_ENV"
+
+      - name: cargo check on the minimum toolchain
+        working-directory: rust
+        run: cargo "+$MSRV" check --workspace --locked
