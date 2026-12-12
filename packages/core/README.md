@@ -1,5 +1,11 @@
 # `@cardananium/prover-core`
 
+> **Status: experimental.** Party Night Prover is a 0.x preview and has not had a security
+> audit. It is provided as is, without warranty, and the authors accept no liability for its
+> use: use it at your own risk. Report a problem as a GitHub issue or through the repository's
+> private vulnerability reporting
+> ([Security](https://cardananium.github.io/party-night-prover/docs/security/)).
+
 `@cardananium/prover-core` is the WebAssembly loader of Party Night Prover, a
 zero-knowledge prover for Midnight transactions that runs on the user's own device. Use
 it to build a host of your own: a Node service, a custom worker pool, or an application

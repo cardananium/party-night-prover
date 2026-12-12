@@ -1,6 +1,6 @@
 {
   "name": "@cardananium/prover-core",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The wasm host contract: instantiate the prover module, drive the C ABI, own the GPU ring protocol, fetch and verify the deployed artefacts. No fetch of its own, no Worker of its own, no bundler assumptions.",
   "type": "module",
   "license": "Apache-2.0",

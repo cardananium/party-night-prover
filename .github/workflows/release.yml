@@ -283,6 +283,22 @@ jobs:
         if: github.ref_type == 'tag'
         run: scripts/ci/check-swift-release.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/ios/Pnp.xcframework.zip"
 
+      # In a dry run, the archive and its checksum at once, for the Package.swift
+      # commit before the tag (the job's tests take an hour more).
+      - name: The archive's checksum
+        if: github.ref_type != 'tag'
+        run: |
+          echo "Pnp.xcframework.zip: $(cat "$RUNNER_TEMP/ios/Pnp.xcframework.zip.sha256")" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type != 'tag'
+        with:
+          name: swift-archive-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/ios/Pnp.xcframework.zip
+            ${{ runner.temp }}/ios/Pnp.xcframework.zip.sha256
+          retention-days: 30
+          if-no-files-found: error
+
       - uses: actions/cache@v4
         id: artefacts
         with:

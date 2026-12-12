@@ -1,5 +1,11 @@
 # `@cardananium/prover-chrome`
 
+> **Status: experimental.** Party Night Prover is a 0.x preview and has not had a security
+> audit. It is provided as is, without warranty, and the authors accept no liability for its
+> use: use it at your own risk. Report a problem as a GitHub issue or through the repository's
+> private vulnerability reporting
+> ([Security](https://cardananium.github.io/party-night-prover/docs/security/)).
+
 Party Night Prover is a zero-knowledge prover for Midnight transactions that runs on the
 user's own device. `@cardananium/prover-chrome` puts it inside a Manifest V3 Chrome
 extension. The proof runs in an offscreen document

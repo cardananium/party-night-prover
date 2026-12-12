@@ -1,5 +1,11 @@
 # `@cardananium/prover-web`
 
+> **Status: experimental.** Party Night Prover is a 0.x preview and has not had a security
+> audit. It is provided as is, without warranty, and the authors accept no liability for its
+> use: use it at your own risk. Report a problem as a GitHub issue or through the repository's
+> private vulnerability reporting
+> ([Security](https://cardananium.github.io/party-night-prover/docs/security/)).
+
 `@cardananium/prover-web` proves Midnight transactions in a web page, on the user's
 device. You set a memory budget, and a proof stays inside it at any circuit size: the
 paged prover keeps in memory what the budget allows and pages the rest to a scratch file

@@ -30,7 +30,7 @@ the POM names:
 <!-- snippet: unchecked: the app's Gradle file, not a call of the API -->
 ```kotlin
 dependencies {
-    implementation(files("libs/prover-android-0.1.0.aar"))
+    implementation(files("libs/prover-android-0.1.1.aar"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("androidx.lifecycle:lifecycle-process:2.8.7")
 }
@@ -42,11 +42,11 @@ dependencies from the POM:
 <!-- snippet: unchecked: the app's Gradle file, not a call of the API -->
 ```kotlin
 repositories {
-    // libs/repo/com/cardananium/prover/prover-android/0.1.0/prover-android-0.1.0.aar and .pom
+    // libs/repo/com/cardananium/prover/prover-android/0.1.1/prover-android-0.1.1.aar and .pom
     maven { url = uri("libs/repo") }
 }
 dependencies {
-    implementation("com.cardananium.prover:prover-android:0.1.0")
+    implementation("com.cardananium.prover:prover-android:0.1.1")
 }
 ```
 

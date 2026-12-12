@@ -1,6 +1,6 @@
 {
   "name": "@cardananium/prover-web",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The prover in a page: Prover.create() spawns the worker that proves, opens the OPFS pool, fetches and verifies the deployed artefacts, starts threads when the page is cross-origin isolated and the WebGPU agent when asked; proveTransaction / checkTransaction / estimateTransaction with cancel, deadline and progress.",
   "type": "module",
   "license": "Apache-2.0",
@@ -55,7 +55,7 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
-    "@cardananium/prover-core": "^0.1.0"
+    "@cardananium/prover-core": "^0.1.1"
   },
   "sideEffects": false
 }

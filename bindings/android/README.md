@@ -1,5 +1,11 @@
 # `prover-android`
 
+> **Status: experimental.** Party Night Prover is a 0.x preview and has not had a security
+> audit. It is provided as is, without warranty, and the authors accept no liability for its
+> use: use it at your own risk. Report a problem as a GitHub issue or through the repository's
+> private vulnerability reporting
+> ([Security](https://cardananium.github.io/party-night-prover/docs/security/)).
+
 The prover as an Android library: an AAR that carries `libpnp.so` (the `pnp.h` C ABI of
 `rust/crates/host/pnp-ffi`) for `arm64-v8a` and `x86_64`, the header as a
 [prefab](https://google.github.io/prefab/) package, and a Kotlin API over the library. An
@@ -110,7 +116,7 @@ AAR the way a release ships it, `libpnp_jni.so` and `classes.jar` included.
 
 | property | default | meaning |
 | --- | --- | --- |
-| `pnp.version` | `0.1.0` | the AAR's version; it moves in lockstep with the npm packages |
+| `pnp.version` | `0.1.1` | the AAR's version; it moves in lockstep with the npm packages |
 | `pnp.abis` | `arm64-v8a,x86_64` | the ABIs to build; `-Ppnp.abis=arm64-v8a` builds the phone ABI alone |
 | `pnp.bench` | `false` | `true` builds the measurement library (the entries of `pnp_bench.h`, among them the conformance fixtures, embedded from the cache `ci/fetch-fixtures.sh` makes) into `build/outputs/pnp/bench/prover-android-<version>-bench.aar`, for golden checks on a device; it is never published |
 

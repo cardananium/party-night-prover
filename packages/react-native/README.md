@@ -1,5 +1,11 @@
 # `@cardananium/prover-react-native`
 
+> **Status: experimental.** Party Night Prover is a 0.x preview and has not had a security
+> audit. It is provided as is, without warranty, and the authors accept no liability for its
+> use: use it at your own risk. Report a problem as a GitHub issue or through the repository's
+> private vulnerability reporting
+> ([Security](https://cardananium.github.io/party-night-prover/docs/security/)).
+
 `@cardananium/prover-react-native` proves Midnight transactions on the device, inside a React
 Native app on iOS or Android. You set a memory budget, and a proof stays inside it at any
 circuit size up to `k = 25`.
@@ -299,7 +305,7 @@ package's name:
 ```sh
 npm install @cardananium/prover-react-native-src
 # or, in package.json:
-#   "@cardananium/prover-react-native": "npm:@cardananium/prover-react-native-src@0.1.0"
+#   "@cardananium/prover-react-native": "npm:@cardananium/prover-react-native-src@0.1.1"
 cd ios && pod install
 ```
 

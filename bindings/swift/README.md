@@ -1,5 +1,11 @@
 # PartyNightProver, the Swift package
 
+> **Status: experimental.** Party Night Prover is a 0.x preview and has not had a security
+> audit. It is provided as is, without warranty, and the authors accept no liability for its
+> use: use it at your own risk. Report a problem as a GitHub issue or through the repository's
+> private vulnerability reporting
+> ([Security](https://cardananium.github.io/party-night-prover/docs/security/)).
+
 `PartyNightProver` is the Swift API of the Party Night Prover for iOS apps. It proves Midnight
 transactions on the phone, inside a memory budget you set.
 [The Swift guide](../../docs/getting-started/swift.md) shows how to use it, from installing the

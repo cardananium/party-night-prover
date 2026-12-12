@@ -1021,11 +1021,26 @@ on the release's `published` event. That workflow checks three things:
   This check is there because anyone who can write to the repository can replace a
   release's assets and its `SHA256SUMS`.
 
-Then it publishes the four packages by trusted publishing. It skips any version already
+Then it publishes the five packages by trusted publishing. It skips any version already
 on npm (a rerun) and puts a prerelease (`v<x.y.z>-<suffix>`) under the dist-tag `next`.
 The workflow stays off until each package on npmjs.com names it and the environment
 `release` as its trusted publisher, and the repository variable `PNP_NPM_PUBLISH` is
 `true`.
+
+npm expires a trusted-publisher configuration that no publish has used within 48 hours of
+its creation, and an expired one can only be deleted. So, for a release whose packages npm
+should take from this workflow, within the 48 hours before the tag:
+
+1. On npmjs.com, for each of the five packages (Settings, Trusted Publisher, GitHub
+   Actions): delete an expired configuration and create one with the organization
+   `cardananium`, the repository `party-night-prover`, the workflow `publish-npm.yml` and
+   the environment `release`.
+2. Set the repository variable `PNP_NPM_PUBLISH` to `true`.
+3. Push the tag, review the draft and publish it. The workflow's first publish validates
+   the configurations.
+
+Without them, leave `PNP_NPM_PUBLISH` unset and publish the release's tarballs by hand
+(`npm publish <tarball> --access public`, core first), as 0.1.0 was.
 
 A tag push starts a release, and the environment `release` holds the publishing rights.
 The recommended repository settings follow from that: a ruleset that lets only

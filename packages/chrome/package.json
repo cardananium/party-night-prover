@@ -1,6 +1,6 @@
 {
   "name": "@cardananium/prover-chrome",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The prover inside an MV3 extension: PnpClient (prove / check / estimate from a service worker, a page or a content script over chrome.runtime messaging, with progress and cancel), the offscreen document that hosts @cardananium/prover-web's Prover, pnp-copy-assets to put the wasm, the loader, the worker and the GPU agent into your bundle, and the manifest fragment.",
   "type": "module",
   "license": "Apache-2.0",
@@ -62,8 +62,8 @@
     "example": "node example/build.mjs"
   },
   "dependencies": {
-    "@cardananium/prover-core": "^0.1.0",
-    "@cardananium/prover-web": "^0.1.0"
+    "@cardananium/prover-core": "^0.1.1",
+    "@cardananium/prover-web": "^0.1.1"
   },
   "devDependencies": {
     "@types/chrome": "^0.0.270"
