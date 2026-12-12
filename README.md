@@ -1,29 +1,33 @@
 # Party Night Prover
 
-Proves Midnight transactions with the resources the device has. You set a memory budget,
-and a proof stays inside it whatever the circuit's size, so a phone or a browser tab can
-prove large contracts.
+## Packages
 
-A zero-knowledge prover that runs on the user's own device: in a browser tab, in a Chrome
-extension, on an iPhone or an Android phone, or natively in a program or a service.
+| host | install | guide |
+| --- | --- | --- |
+| browser page | [`@cardananium/prover-web`](https://www.npmjs.com/package/@cardananium/prover-web) | [Browser](docs/getting-started/browser.md) |
+| Chrome extension | [`@cardananium/prover-chrome`](https://www.npmjs.com/package/@cardananium/prover-chrome) | [Chrome extension](docs/getting-started/chrome-extension.md) |
+| React Native | [`@cardananium/prover-react-native`](https://www.npmjs.com/package/@cardananium/prover-react-native), or [`@cardananium/prover-react-native-src`](https://www.npmjs.com/package/@cardananium/prover-react-native-src) to build the native library from source | [React Native](docs/getting-started/react-native.md) |
+| iOS, Swift | Swift Package Manager: `https://github.com/cardananium/party-night-prover` | [Swift](docs/getting-started/swift.md) |
+| Android, Kotlin | `prover-android-<version>.aar` from the [latest release](https://github.com/cardananium/party-night-prover/releases/latest) | [Kotlin](docs/getting-started/kotlin.md) |
+| Rust, C | built from this repository | [Rust](docs/getting-started/rust.md), [C](#c) |
 
-- **A memory budget you set.** The budget does not depend on the circuit size. The paged
-  prover keeps a proof inside it and pages the rest to scratch files on the device, which
-  are encrypted and authenticated as they are written unless the application chooses
-  otherwise.
-- **Adapts to the device.** Where the device has spare memory, more cores or a GPU, the
-  prover uses them and a proof gets faster; with less, it stays inside the budget and
-  takes longer.
-- **Proving on the user's device.** An unproven transaction carries each proof's private
-  inputs. The prover runs on the device that holds it, so those inputs do not have to
-  travel to someone else's proof server.
-- **GPU acceleration.** On every host, Metal, Vulkan or WebGPU is used only after a probe
-  on the device has shown it to be exact and faster than the CPU. The proof's bytes do not
-  depend on it.
-- **Compatibility with Midnight's verifiers.** The proofs verify under Midnight's
-  unmodified verifier keys on both ledger epochs: ledger 9, the ledger of every public
-  Midnight network, and ledger 8, kept as legacy for local networks. Both of Midnight's
-  proof lines, `midnight-proofs` 0.7 and 0.8, are supported.
+The JavaScript packages share [`@cardananium/prover-core`](https://www.npmjs.com/package/@cardananium/prover-core).
+Documentation: https://cardananium.github.io/party-night-prover/
+
+## What it is
+
+A zero-knowledge prover for Midnight that runs on the user's own device: a browser tab, a
+Chrome extension, an iPhone or Android phone, or a native program.
+
+- **A memory budget you set.** A proof stays inside it at any circuit size. What does not
+  fit goes to scratch files on the device, encrypted as they are written.
+- **Adapts to the device.** Spare memory, more cores or a GPU make a proof faster. With
+  less, it takes longer and stays inside the budget.
+- **No proof server.** The private inputs stay on the device that holds them.
+- **GPU where it helps.** Metal, Vulkan or WebGPU is used only after a probe on the device
+  shows it is exact and faster than the CPU.
+- **Midnight's verifiers accept the proofs**, with Midnight's unmodified verifier keys, on
+  ledger 9 (every public network) and ledger 8 (legacy, for local networks).
 
 > **Status: experimental.** The project is a 0.x preview and has not had a security audit. It is
 > provided as is, without warranty, and the authors accept no liability for its use: use it at

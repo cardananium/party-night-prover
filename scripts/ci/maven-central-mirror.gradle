@@ -1,0 +1,28 @@
+// A Gradle init script for CI (~/.gradle/init.d/): Maven Central through
+// Google's mirror of it, maven-central.storage-download.googleapis.com.
+//
+// Maven Central answers 429 (Too Many Requests) to GitHub's runners when
+// several Gradle builds start together, as the nightly's four Android jobs
+// do, and retries with a backoff did not always outlast it. Every repository
+// whose URL is Maven Central's, in the settings (plugins and dependency
+// resolution), the build scripts and the projects of every build (included
+// builds too), is pointed at the mirror instead. Nothing else changes: the
+// project's own files still name Maven Central, and so does an app's build.
+def central = ['https://repo.maven.apache.org/maven2', 'https://repo1.maven.org/maven2']
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def redirect = { RepositoryHandler repos ->
+    repos.withType(MavenArtifactRepository).configureEach { r ->
+        if (central.any { r.url.toString().startsWith(it) }) {
+            r.url = mirror
+        }
+    }
+}
+beforeSettings { settings ->
+    redirect(settings.pluginManagement.repositories)
+    redirect(settings.buildscript.repositories)
+    redirect(settings.dependencyResolutionManagement.repositories)
+}
+allprojects { project ->
+    redirect(project.buildscript.repositories)
+    redirect(project.repositories)
+}
