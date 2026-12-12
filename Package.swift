@@ -32,7 +32,7 @@ import PackageDescription
 
 let releaseVersion = "0.1.2"
 // The SHA-256 of the release's Pnp.xcframework.zip; set by the release.
-let releaseChecksum = "0000000000000000000000000000000000000000000000000000000000000000"
+let releaseChecksum = "f95a6ef8ba78b4002e473afa9fbca452c059190f9e504d2a7d64790d8fee1620"
 let releaseURL =
     "https://github.com/cardananium/party-night-prover/releases/download/v\(releaseVersion)/Pnp.xcframework.zip"
 
