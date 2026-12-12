@@ -602,7 +602,8 @@ test('prove with a deadline that fires cancels through the module and rejects De
     return true;
   });
   const ms = Date.now() - t0;
-  assert.ok(ms >= 30 && ms < 400, `stopped at the deadline, not the proof's end: ${ms} ms`);
+  // Timers and Date.now() are different clocks: a 30 ms timer may read 29 ms here.
+  assert.ok(ms >= 28 && ms < 400, `stopped at the deadline, not the proof's end: ${ms} ms`);
   const names = calls.map((c) => c[0]);
   assert.ok(names.indexOf('prove') < names.indexOf('cancel'), 'the cancel came from the deadline, after the prove');
   assert.equal(calls.find((c) => c[0] === 'cancel')[1], ctx.handle);
