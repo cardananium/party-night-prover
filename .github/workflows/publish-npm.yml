@@ -32,12 +32,19 @@ name: publish-npm
 on:
   release:
     types: [published]
+  # Again for a release already published (a run that failed before npm had
+  # every package): the tag, v<version>.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The published release's tag, v<version>
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: publish-npm-${{ github.event.release.tag_name }}
+  group: publish-npm-${{ github.event.release.tag_name || inputs.tag }}
   cancel-in-progress: false
 
 env:
@@ -45,7 +52,7 @@ env:
 
 jobs:
   npm:
-    if: vars.PNP_NPM_PUBLISH == 'true' && startsWith(github.event.release.tag_name, 'v')
+    if: vars.PNP_NPM_PUBLISH == 'true' && startsWith(github.event.release.tag_name || inputs.tag, 'v')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: release
@@ -54,11 +61,11 @@ jobs:
       id-token: write
       attestations: read
     env:
-      TAG: ${{ github.event.release.tag_name }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
           persist-credentials: false
 
       - uses: actions/setup-node@v4
@@ -125,5 +132,6 @@ jobs:
               echo "@cardananium/prover-$name@$VERSION is already on npm; skipped"
               continue
             fi
-            npm publish "npm-out/cardananium-prover-$name-$VERSION.tgz" --provenance --access public "${dist_tag[@]}"
+            # ./ : a bare dir/file.tgz is read as a GitHub repository (dir/file.tgz.git).
+            npm publish "./npm-out/cardananium-prover-$name-$VERSION.tgz" --provenance --access public "${dist_tag[@]}"
           done

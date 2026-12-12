@@ -667,7 +667,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The notes: the packages and their guides at this version (.github/release-notes.md).
+          sed "s/@VERSION@/$VERSION/g" .github/release-notes.md > "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" assets/* \
             --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
             --title "$GITHUB_REF_NAME" \
-            --notes "Party Night Prover $VERSION. SHA256SUMS lists every asset."
+            --notes-file "$RUNNER_TEMP/notes.md"
