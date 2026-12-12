@@ -192,7 +192,9 @@ jobs:
       # above so that those keep building against the checked-in SPIR-V.
       - name: Install the shader tools
         run: |
-          sudo apt-get update
+          # A third-party repository of the runner image may refuse (packages.microsoft.com
+          # answered 403 on 2026-12-12); the packages below come from Ubuntu's own.
+          sudo apt-get update || echo "apt-get update: a repository failed; installing from the rest"
           sudo apt-get install -y --no-install-recommends glslc spirv-tools
 
       - name: clippy, backends with their fault-injection and portable features

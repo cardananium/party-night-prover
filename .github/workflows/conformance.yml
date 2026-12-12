@@ -198,7 +198,9 @@ jobs:
       - name: Vulkan backend gate (software ICD)
         if: vars.PNP_CI_GPU == 'true'
         run: |
-          sudo apt-get update
+          # A third-party repository of the runner image may refuse (packages.microsoft.com
+          # answered 403 on 2026-12-12); the packages below come from Ubuntu's own.
+          sudo apt-get update || echo "apt-get update: a repository failed; installing from the rest"
           sudo apt-get install -y mesa-vulkan-drivers vulkan-tools glslc
           vulkaninfo --summary || true
           cargo test --release -p pnp-vulkan
@@ -234,7 +236,9 @@ jobs:
           workspaces: rust
       - name: WebGPU backend gate (software ICD)
         run: |
-          sudo apt-get update
+          # A third-party repository of the runner image may refuse (packages.microsoft.com
+          # answered 403 on 2026-12-12); the packages below come from Ubuntu's own.
+          sudo apt-get update || echo "apt-get update: a repository failed; installing from the rest"
           sudo apt-get install -y mesa-vulkan-drivers vulkan-tools
           cargo test --release -p pnp-webgpu
         working-directory: rust
