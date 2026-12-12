@@ -23,6 +23,7 @@ and cancelling a coroutine cancels the proof. Ledger 9 is the default, and
 
 ## Install
 
+The AAR is on the [latest release](https://github.com/cardananium/party-night-prover/releases/latest) ([all releases](https://github.com/cardananium/party-night-prover/releases)).
 The GitHub release of a version (the tag `v<version>`) has `prover-android-<version>.aar` and
 `prover-android-<version>.pom`. Take the AAR as a file and add the dependencies it needs, which
 the POM names:

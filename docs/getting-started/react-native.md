@@ -26,6 +26,8 @@ methods.
 
 ## Install
 
+The package is [`@cardananium/prover-react-native`](https://www.npmjs.com/package/@cardananium/prover-react-native) on npm.
+
 ```sh
 npm install @cardananium/prover-react-native
 cd ios && pod install

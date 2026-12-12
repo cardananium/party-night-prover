@@ -4,15 +4,15 @@ Party Night Prover proves Midnight transactions on the user's own device, inside
 budget you set. An unproven transaction goes in and a proven one comes out. Pick the guide
 for your host; each one takes you from an empty project to that call.
 
-| Host | Guide |
-| --- | --- |
-| A native program or service, or a replacement for Midnight's proof server | [Rust](rust.md) |
-| A React Native wallet on iOS or Android | [React Native](react-native.md) |
-| An iOS app in Swift | [Swift](swift.md) |
-| An Android app in Kotlin | [Kotlin](kotlin.md) |
-| A web page | [Browser](browser.md) |
-| A Chrome extension (Manifest V3) | [Chrome extension](chrome-extension.md) |
-| A C or C++ program | the [C ABI reference](../api/c-abi.md) and the C library's [README](../../rust/crates/host/pnp-ffi/README.md) |
+| Host | Package | Guide |
+| --- | --- | --- |
+| A native program or service, or a replacement for Midnight's proof server | the Rust crates, built from the [repository](https://github.com/cardananium/party-night-prover) | [Rust](rust.md) |
+| A React Native wallet on iOS or Android | [`@cardananium/prover-react-native`](https://www.npmjs.com/package/@cardananium/prover-react-native) | [React Native](react-native.md) |
+| An iOS app in Swift | the Swift package `https://github.com/cardananium/party-night-prover` | [Swift](swift.md) |
+| An Android app in Kotlin | `prover-android-<version>.aar` from the [latest release](https://github.com/cardananium/party-night-prover/releases/latest) | [Kotlin](kotlin.md) |
+| A web page | [`@cardananium/prover-web`](https://www.npmjs.com/package/@cardananium/prover-web) | [Browser](browser.md) |
+| A Chrome extension (Manifest V3) | [`@cardananium/prover-chrome`](https://www.npmjs.com/package/@cardananium/prover-chrome) | [Chrome extension](chrome-extension.md) |
+| A C or C++ program | the C library, built from the [repository](https://github.com/cardananium/party-night-prover) | the [C ABI reference](../api/c-abi.md) and the C library's [README](../../rust/crates/host/pnp-ffi/README.md) |
 
 ## What goes in and what comes out
 

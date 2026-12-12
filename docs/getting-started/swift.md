@@ -20,7 +20,8 @@ verified and cached on the device. Ledger 9 is the default, and
 
 ## Install
 
-Add the package to your app, in Xcode (File → Add Package Dependencies…) or in a
+The package is the repository itself, [`cardananium/party-night-prover`](https://github.com/cardananium/party-night-prover),
+with its versions as tags. Add it to your app, in Xcode (File → Add Package Dependencies…) or in a
 `Package.swift`:
 
 ```swift

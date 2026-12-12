@@ -34,6 +34,8 @@ and a proof does not block the page's thread.
 
 ## Install
 
+The package is [`@cardananium/prover-web`](https://www.npmjs.com/package/@cardananium/prover-web) on npm.
+
 ```sh
 npm install @cardananium/prover-web
 ```

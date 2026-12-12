@@ -19,6 +19,8 @@ a pool in OPFS, the origin's private file system. The pool holds the keys, the S
 
 ## Install
 
+The package is [`@cardananium/prover-chrome`](https://www.npmjs.com/package/@cardananium/prover-chrome) on npm.
+
 ```sh
 npm install @cardananium/prover-chrome      # brings @cardananium/prover-web and @cardananium/prover-core
 npx pnp-copy-assets ./extension/pnp         # the packages, the wasm and the GPU agent, laid out and joined
