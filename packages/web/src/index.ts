@@ -714,7 +714,7 @@ async function runCanary(url: URL, factory: WorkerFactory, bytes: number, holdMs
  * the ring could not be allocated, or the device refused the buffers.
  */
 async function startGpuAgent(agentUrl: URL, profile: { maxN: number; maxBatch: number }, worker: WorkerFactory, timeoutMs = 15000, probeBytes = 0) {
-  const out: { ring: SharedArrayBuffer | null; agent: WorkerLike | null; device: string | null; reason: string | null; memory: boolean; ringRefused: boolean } = { ring: null, agent: null, device: null, reason: null, memory: false, ringRefused: false };
+  const out: { ring: SharedArrayBuffer | null; agent: WorkerLike | null; device: string | null; reason: string | null; memory: boolean; ringRefused: boolean; timedOut: boolean } = { ring: null, agent: null, device: null, reason: null, memory: false, ringRefused: false, timedOut: false };
   if (typeof SharedArrayBuffer === "undefined") {
     out.reason = "no SharedArrayBuffer: the page is not cross-origin isolated";
     return out;
@@ -745,6 +745,7 @@ async function startGpuAgent(agentUrl: URL, profile: { maxN: number; maxBatch: n
       out.reason = ready?.error ? `agent error: ${ready.error}` : ready ? (ready.reason ?? "the agent found no GPU device") : "the agent did not report ready";
       // The memory's only when the device said it ran out of memory for the probe's buffers.
       out.memory = !!ready?.memory;
+      out.timedOut = ready === null;
       agent.terminate();
       return out;
     }
@@ -1773,8 +1774,11 @@ export class Prover {
    * Between the page's steps: a cancel, an aborted signal, a passed
    * deadline or a closed prover ends the call as the worker's would,
    * before anything more is started (`how`: "page"; "closed" for a close).
+   * `cut`: the caller's wait was cut at the call's deadline (a timer of what
+   * was left of it), so the deadline has passed even where `Date.now()` reads
+   * a millisecond short of it.
    */
-  private check(call: Call): void {
+  private check(call: Call, cut = false): void {
     const stop = (reason: CancelReason, how: "page" | "closed") => {
       const err = new PnpCancelledError(reason, { before: true, how });
       err.message = `pnp: ${call.what} ${reason === "terminated" ? "ended: the prover was closed" : reason}`;
@@ -1782,7 +1786,7 @@ export class Prover {
     };
     if (this.closed) throw stop("terminated", "closed");
     if (call.cancelled || call.signal?.aborted) throw stop("cancelled", "page");
-    if (call.deadlineAt !== null && Date.now() >= call.deadlineAt) throw stop("deadline", "page");
+    if (call.deadlineAt !== null && (cut || Date.now() >= call.deadlineAt)) throw stop("deadline", "page");
   }
 
   /** What is left of the call's deadline, for the worker's job: null without one. */
@@ -2123,6 +2127,8 @@ export class Prover {
       const verdict = await this.canary(k, rung, canary?.holdMs ?? CANARY_HOLD_MS, canary?.timeoutMs ?? CANARY_TIMEOUT_MS, call);
       if (this.closed) return { stop: false };
       if (call) this.check(call);
+      // Cut by the call's deadline (its timer was what was left of the call): the call ends there.
+      if (verdict === "cut" && call && !call.cancelled && !call.signal?.aborted) this.check(call, true);
       if (verdict === "cut") return { stop: refuse("the call ended during the canary", false) };
       if (verdict !== null) { reasons.push(`${plan}: ${verdict}`); byRule = false; refused(rung); return false; }
       this.canaryPassed.add(key);
@@ -2178,6 +2184,9 @@ export class Prover {
       if (this.closed) { letGo(); return { stop: false }; }
       if (!started.ring || !started.agent) {
         this.dropMark();
+        // The wait for the agent was cut by the call's deadline (its timeout was what was left of the call): the
+        // call ends at its deadline, and nothing is held against the agent.
+        if (call && started.timedOut && left !== null && left < 15000) this.check(call, true);
         // A ring the page could not allocate, or a device that refused the
         // buffers: the memory's — remembered at that size, and a smaller plan
         // tried. Anything else (an agent that did not load or answer) is tried

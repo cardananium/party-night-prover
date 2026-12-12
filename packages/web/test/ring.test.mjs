@@ -266,6 +266,24 @@ test("deadlineMs runs from the call's start: across the ring's growth, and what 
   }
 });
 
+test("a deadline that cuts the wait for the agent ends the call, even where the clock reads a little short of it when the timer fires", async () => {
+  // Timers and Date.now() are different clocks: the agent's wait, set to what was left of the call, can fire while
+  // Date.now() still reads a few milliseconds before the deadline. The call ends at its deadline all the same, with no proof.
+  const w = standIn({ agentDelayMs: 300 });
+  const prover = await create(w);
+  const realNow = Date.now;
+  Date.now = () => realNow() - (w.agents.length >= 2 ? 5 : 0);
+  try {
+    const err = await prover.proveTransaction(tx, { keys: { heavy: material(20) }, deadlineMs: 150 }).then(() => null, (e) => e);
+    assert.ok(err instanceof PnpCancelledError, String(err));
+    assert.equal(err.reason, "deadline");
+    assert.equal(w.txs.length, 0, "no proof posted");
+  } finally {
+    Date.now = realNow;
+    prover.close();
+  }
+});
+
 test("a registered key where no ring can be made: the worker is not asked to find its size (ringFixed from the start)", async () => {
   // (A pinned GPU budget under every block's 256 B a point: no rung of the ladder can take it.)
   for (const extra of [{ unstable: { gpuRing: "fixed" } }, { profile: { ...PINNED, gpuMemoryBytes: 8 << 20 } }]) {
