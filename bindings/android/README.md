@@ -116,7 +116,7 @@ AAR the way a release ships it, `libpnp_jni.so` and `classes.jar` included.
 
 | property | default | meaning |
 | --- | --- | --- |
-| `pnp.version` | `0.1.1` | the AAR's version; it moves in lockstep with the npm packages |
+| `pnp.version` | `0.1.2` | the AAR's version; it moves in lockstep with the npm packages |
 | `pnp.abis` | `arm64-v8a,x86_64` | the ABIs to build; `-Ppnp.abis=arm64-v8a` builds the phone ABI alone |
 | `pnp.bench` | `false` | `true` builds the measurement library (the entries of `pnp_bench.h`, among them the conformance fixtures, embedded from the cache `ci/fetch-fixtures.sh` makes) into `build/outputs/pnp/bench/prover-android-<version>-bench.aar`, for golden checks on a device; it is never published |
 

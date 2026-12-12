@@ -305,7 +305,7 @@ package's name:
 ```sh
 npm install @cardananium/prover-react-native-src
 # or, in package.json:
-#   "@cardananium/prover-react-native": "npm:@cardananium/prover-react-native-src@0.1.1"
+#   "@cardananium/prover-react-native": "npm:@cardananium/prover-react-native-src@0.1.2"
 cd ios && pod install
 ```
 
