@@ -146,7 +146,7 @@ jobs:
       - uses: ./.github/actions/fixtures
 
       # The workspace's tests run in ci.yml's test shards on every push and in the
-      # nightly's release-profile shards (two at a time); run here as well, all of
+      # nightly's release-profile shards (one at a time); run here as well, all of
       # them with both ledgers' artefacts on a 4-core runner, they starved it until
       # GitHub lost it (the v0.1.0 tag's run), so this job keeps what is its own.
 

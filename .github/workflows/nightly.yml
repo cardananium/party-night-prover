@@ -153,7 +153,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       PNP_ALLOW_NO_GPU: "1"
     steps:
@@ -183,16 +183,17 @@ jobs:
 
       - uses: ./.github/actions/fixtures
 
-      - name: Tests on the release profile, shard ${{ matrix.shard }} of 4
+      - name: Tests on the release profile, shard ${{ matrix.shard }} of 8
         working-directory: rust
         run: |
           # GitHub's runners have no GPU: the GPU backends' integration tests, which
           # need a device, run where there is one (Building); their unit tests run here.
-          # Two tests at a time: with both ledgers' artefacts the large proofs run, and
-          # four of them at once starved the 4-core, 16 GB runner until GitHub lost it.
+          # One test at a time, over eight shards: with both ledgers' artefacts the
+          # large proofs run, and four of them at once, then two, starved the 4-core,
+          # 16 GB runner until GitHub lost it (each proof uses every core anyway).
           cargo nextest run --workspace --release --locked --no-fail-fast \
-            --test-threads 2 \
-            --partition count:${{ matrix.shard }}/4 \
+            --test-threads 1 \
+            --partition count:${{ matrix.shard }}/8 \
             -E 'not ((package(pnp-vulkan) or package(pnp-webgpu)) and kind(test))'
 
       - name: The byte gate on the release profile

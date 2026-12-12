@@ -1,5 +1,7 @@
 # Party Night Prover
 
+**Documentation: [cardananium.github.io/party-night-prover](https://cardananium.github.io/party-night-prover/)**
+
 ## Packages
 
 | host | install | guide |
@@ -12,7 +14,6 @@
 | Rust, C | built from this repository | [Rust](docs/getting-started/rust.md), [C](#c) |
 
 The JavaScript packages share [`@cardananium/prover-core`](https://www.npmjs.com/package/@cardananium/prover-core).
-Documentation: https://cardananium.github.io/party-night-prover/
 
 ## What it is
 

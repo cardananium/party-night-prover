@@ -6,8 +6,9 @@
 // do, and retries with a backoff did not always outlast it. Every repository
 // whose URL is Maven Central's, in the settings (plugins and dependency
 // resolution), the build scripts and the projects of every build (included
-// builds too), is pointed at the mirror instead. Nothing else changes: the
-// project's own files still name Maven Central, and so does an app's build.
+// builds too), is pointed at the mirror instead, and the mirror comes first
+// among the plugin and build-script repositories. The project's own files
+// still name Maven Central, and so does an app's build.
 def central = ['https://repo.maven.apache.org/maven2', 'https://repo1.maven.org/maven2']
 def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
 def redirect = { RepositoryHandler repos ->
@@ -17,12 +18,38 @@ def redirect = { RepositoryHandler repos ->
         }
     }
 }
+// The mirror ahead of the others, where a repository may be added: plugins
+// and build scripts. A build that names no plugin repositories gets Gradle's
+// default, the Plugin Portal, which hands Maven Central's artefacts (the
+// Kotlin standard library, say) over to Maven Central itself: the portal is
+// kept, after the mirror. A project's own repositories are only redirected,
+// since a build may refuse repositories added to its projects.
+def mirrorFirst = { RepositoryHandler repos ->
+    def first = repos.maven {
+        name = 'MavenCentralMirror'
+        url = mirror
+    }
+    repos.remove(first)
+    repos.addFirst(first)
+}
 beforeSettings { settings ->
     redirect(settings.pluginManagement.repositories)
     redirect(settings.buildscript.repositories)
     redirect(settings.dependencyResolutionManagement.repositories)
+    // Before the settings script: its own plugins (settings plugins) resolve
+    // with the mirror first too.
+    mirrorFirst(settings.pluginManagement.repositories)
+}
+settingsEvaluated { settings ->
+    // A build that named no plugin repositories: Gradle's default, the
+    // portal, after the mirror.
+    def plugins = settings.pluginManagement.repositories
+    if (plugins.size() == 1 && plugins.first().name == 'MavenCentralMirror') {
+        plugins.gradlePluginPortal()
+    }
 }
 allprojects { project ->
     redirect(project.buildscript.repositories)
+    mirrorFirst(project.buildscript.repositories)
     redirect(project.repositories)
 }

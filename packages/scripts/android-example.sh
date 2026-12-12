@@ -242,7 +242,8 @@ else
         GRADLE=(env PNP_PREBUILT_DIR="$(dirname "$AAR")" ./gradlew --console=plain app:assembleRelease -PreactNativeArchitectures="$ABI")
     fi
     if ! (cd android && "${GRADLE[@]}") > "$OUT/gradle.log" 2>&1; then
-        grep -n "error:\|FAILED\|What went wrong" -A3 "$OUT/gradle.log" | head -40
+        grep -n "error:\|FAILED" "$OUT/gradle.log" | head -20
+        sed -n '/What went wrong/,/^\* Try/p' "$OUT/gradle.log" | head -80
         die "the example's Gradle build failed: $OUT/gradle.log"
     fi
     echo "Gradle ok in $(( $(date +%s) - T0 )) s"
