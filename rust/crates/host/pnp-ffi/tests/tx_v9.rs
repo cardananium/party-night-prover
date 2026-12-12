@@ -4,13 +4,29 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use pnp::{
-    pnp_check_tx, pnp_estimate_tx, pnp_prove_tx, pnp_tx_last_error, PnpTxCheck, PnpTxConfig,
-    PnpTxEstimate, PNP_ERR_ARTEFACTS, PNP_ERR_FORMAT, PNP_LEDGER_V9, PNP_OK, PNP_TX_ABI_V3,
-    PNP_TX_PROOF_SLACK,
+    pnp_check_tx, pnp_estimate_tx, pnp_prove_tx, pnp_set_progress_callback, pnp_tx_last_error,
+    PnpEvent, PnpProgress, PnpTxCheck, PnpTxConfig, PnpTxEstimate, PNP_ERR_ARTEFACTS,
+    PNP_ERR_FORMAT, PNP_EVENT_TX_PROOF, PNP_LEDGER_V9, PNP_OK, PNP_TX_ABI_V3, PNP_TX_PROOF_SLACK,
 };
 use pnp_ledger9_fixtures::{build, cache_dir, deserialize_proven};
 use pnp_tx_v9::RawKeyMaterial;
-use std::ffi::CString;
+use std::ffi::{c_void, CString};
+use std::sync::Mutex;
+
+/// A pair of counts: an event's (index, total), a snapshot's (proofs_done, proofs_total).
+type Counts = (u64, u64);
+/// Each `PNP_EVENT_TX_PROOF` the callback is given: the event's counts and
+/// the counts of the snapshot delivered with it.
+static TX_PROOF_SEEN: Mutex<Vec<(Counts, Counts)>> = Mutex::new(Vec::new());
+unsafe extern "C" fn observe(_user: *mut c_void, p: *const PnpProgress, e: *const PnpEvent) {
+    if !e.is_null() && (*e).kind == PNP_EVENT_TX_PROOF {
+        let p = &*p;
+        TX_PROOF_SEEN
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .push((((*e).a, (*e).b), (p.proofs_done, p.proofs_total)));
+    }
+}
 
 fn error() -> String {
     let mut text = vec![0; 2048];
@@ -94,6 +110,10 @@ fn mixed_contract_through_native_sdk_abi_applies_under_ledger9() {
     assert!(estimate.wall_ms > 0);
     let mut out = vec![0; bytes.len() + PNP_TX_PROOF_SLACK];
     let mut written = 0;
+    assert_eq!(
+        unsafe { pnp_set_progress_callback(Some(observe), std::ptr::null_mut(), 0) },
+        PNP_OK
+    );
     let rc = unsafe {
         pnp_prove_tx(
             &cfg,
@@ -106,7 +126,27 @@ fn mixed_contract_through_native_sdk_abi_applies_under_ledger9() {
             &mut written,
         )
     };
+    assert_eq!(
+        unsafe { pnp_set_progress_callback(None, std::ptr::null_mut(), 0) },
+        PNP_OK
+    );
     assert_eq!(rc, PNP_OK, "{}", error());
+    // The snapshot given with each proof's event already counts that proof,
+    // so the last one an application sees says every proof is done.
+    let seen = TX_PROOF_SEEN.lock().unwrap().clone();
+    let proofs = check.proofs;
+    assert_eq!(
+        seen.len() as u64,
+        proofs + 1,
+        "the plan's event and one a proof: {seen:?}"
+    );
+    for (event, snapshot) in &seen[1..] {
+        assert_eq!(
+            *snapshot, *event,
+            "the snapshot at a proof's event: {seen:?}"
+        );
+    }
+    assert_eq!(seen.last().unwrap().1, (proofs, proofs), "{seen:?}");
     out.truncate(written);
     let proven = deserialize_proven(&out).unwrap();
     fixture.state.assert_apply(&proven, fixture.strictness);

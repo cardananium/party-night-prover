@@ -431,12 +431,16 @@ impl ProvingProvider for Provider {
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .push(event.clone());
+        // The call's own callback first, then the process-wide event: a host
+        // whose progress snapshot is filled from that callback (the FFI's and
+        // the wasm module's `proofs_done`) reads the new count at the event,
+        // as with ledger 8 (pnp-tx's `Session::record`).
+        self.request.progress(Phase::Prove, Some(event));
         pnp_accel_core::progress::event(
             pnp_accel_core::progress::EventKind::TxProof,
             done,
             self.request.total,
         );
-        self.request.progress(Phase::Prove, Some(event));
         Ok(Proof(result.bytes))
     }
     fn split(&mut self) -> Self {
