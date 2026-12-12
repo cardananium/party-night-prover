@@ -878,6 +878,12 @@ deployed-key gates (the gates of the built-in circuits) uncaptured, so a skip is
 Finally it checks that `git diff` shows the golden files unchanged. It exits 0 only when
 the tests pass and the goldens are unchanged.
 
+`ci/byte-gate.sh --quick` runs only `pnp-conformance`'s tests (the goldens) and the
+deployed-key gates, with the same check of the golden files: minutes instead of tens of
+minutes. A push to `main` runs the quick gate on aarch64 Linux, since the workspace tests
+run the other crates' tests there anyway; the nightly and a change to the prover before a
+release run the full gate.
+
 The deployed gates need the artefacts ([Fetching artefacts](#fetching-artefacts)) and the
 fixtures (`ci/fetch-fixtures.sh conformance/tx conformance/deployed`). When the artefacts
 are absent, the tests are skipped under `PNP_ALLOW_NO_ARTEFACTS`, and the output names
@@ -956,7 +962,7 @@ release itself.
 | --- | --- | --- |
 | A push to `main`, a pull request | `ci.yml` | `fixtures` (the test fixtures the others restore), `lint` (format, clippy for each feature set Linux builds, `cargo deny`, `THIRD_PARTY.md` against `Cargo.lock`, shellcheck, the script tests), `spirv-fresh` (the checked-in Vulkan shaders match their sources), `test` (the Rust tests in four shards on x86_64 Linux), `byte-gate` on aarch64 Linux, `wasm-gate` (the WebAssembly module reproduces the native proof bytes), `packages` (types, tests, the React Native module's C++ tests) |
 | A push to `main`, a tag `v*`, and a pull request that changes `docs/`, `website/`, `packages/` or the C header | `docs.yml` | Builds the site and checks the guides' snippets and links; a push to `main` or a tag also deploys it |
-| Every night, 02:17 UTC | `nightly.yml` | The slow and wide checks: the real release profile, the byte gate and clippy on macOS, the ledger 9 tests, the threads modules and the pack gate, the Android cross-build with the AAR and its checks, the Android emulator, the React Native example (against the AAR and from source), the Swift package, the iOS simulator, the iOS packages, the Vulkan shaders recompiled with the NDK's tools, the 1 GiB container ceiling, the declared minimum Rust version |
+| Every night, 02:17 UTC | `nightly.yml` | The slow and wide checks: the real release profile, clippy on macOS, the ledger 9 tests, the threads modules and the pack gate, the Android cross-build with the AAR and its checks, the Android emulator, the React Native example (against the AAR and from source), the Swift package, the iOS simulator, the iOS packages, the Vulkan shaders recompiled with the NDK's tools, the 1 GiB container ceiling, the declared minimum Rust version |
 | Every night, 03:17 UTC | `conformance.yml` | The workspace tests in release mode, the byte gate on x86_64 Linux, the allocator gates, a Windows check of the policy layer, the Android and iOS cross-builds with the simulator proof, the Vulkan backend on a software device, the browser gate; `metal` and `webgpu` only when the repository variable `PNP_CI_GPU` is `true` |
 | A tag `v*` | `conformance.yml`, `release.yml` | The same conformance run, whether or not `main` changed, and the release's builds and gates ([Releases](#releases)); `docs.yml` deploys the site |
 | By hand | `nightly.yml`, `conformance.yml` | Everything of that workflow, whether or not `main` changed (`gh workflow run nightly.yml`, or Run workflow on the Actions page, which also takes a branch) |
@@ -980,9 +986,10 @@ Details that change what a green run means:
   Android or iOS builds, the Swift package or the React Native packages is checked by the
   next night, or earlier by running `nightly.yml` by hand on the branch.
 - **A tag does not start `nightly.yml`.** `release.yml` builds and gates what it ships, and
-  `conformance.yml` runs in full, but the byte gates on aarch64 Linux (`ci.yml`) and on
-  macOS (`nightly.yml`), and the rest of the nightly, are not part of a tag's runs. Before
-  tagging, look at the nightly of that commit, or run it by hand.
+  `conformance.yml` runs in full, but the byte gate on aarch64 Linux (`ci.yml`) and the rest
+  of the nightly are not part of a tag's runs. Before tagging, look at the nightly of that
+  commit, or run it by hand. The byte gate on Apple's aarch64 runs on a Mac before a
+  release (`ci/byte-gate.sh`); on GitHub's macOS runners it took hours.
 - **A newer push replaces the `ci.yml` run before it** on the same branch or pull request.
   A tag's run is never cancelled.
 

@@ -19,12 +19,22 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../rust"
 # tx host over the in-memory pool, the export chain against the goldens)
 # are part of the gate: a header test once broke with the class forms and
 # nothing ran it.
-crates=(pnp-conformance pnp-prover pnp-keygen pnp-domain pnp-dual pnp-lower pnp-wasm)
+# --quick: the goldens (pnp-conformance) and the deployed gates only, not the
+# other prover crates' tests, which the workspace test runs already cover; for
+# a machine where the full gate takes too long (a CI runner). A release and a
+# change to the prover pass the full gate.
+quick=0
+if [ "${1:-}" = "--quick" ]; then quick=1; shift; fi
+if [ "$quick" = 1 ]; then
+  crates=(pnp-conformance)
+else
+  crates=(pnp-conformance pnp-prover pnp-keygen pnp-domain pnp-dual pnp-lower pnp-wasm)
+fi
 args=()
 for c in "${crates[@]}"; do args+=(-p "$c"); done
 # pnp-wasm's golden and export-chain tests prove the conformance circuits, which
 # only its `stand` feature links; the module the packages ship leaves them out.
-args+=(--features pnp-wasm/stand)
+[ "$quick" = 1 ] || args+=(--features pnp-wasm/stand)
 
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
@@ -63,4 +73,4 @@ else
   echo "byte gate: the committed goldens MOVED"
   exit 1
 fi
-echo "byte gate: ok"
+if [ "$quick" = 1 ]; then echo "byte gate (quick): ok"; else echo "byte gate: ok"; fi

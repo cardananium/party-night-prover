@@ -145,18 +145,10 @@ jobs:
 
       - uses: ./.github/actions/fixtures
 
-      # PNP_ALLOW_NO_ARTEFACTS is set for the workspace run because two
-      # crates outside the prover trio also reach the cache through their
-      # tests, and a run without the artefacts must skip those gates by name
-      # rather than panic before the step that allows their absence. When the
-      # fetch above succeeded the variable is inert:
-      # every gate finds its artefact and runs.
-      - name: Workspace tests
-        run: cargo test --release --workspace
-        working-directory: rust
-        env:
-          PNP_ALLOW_NO_GPU: "1"
-          PNP_ALLOW_NO_ARTEFACTS: "1"
+      # The workspace's tests run in ci.yml's test shards on every push and in the
+      # nightly's release-profile shards (two at a time); run here as well, all of
+      # them with both ledgers' artefacts on a 4-core runner, they starved it until
+      # GitHub lost it (the v0.1.0 tag's run), so this job keeps what is its own.
 
       # The default workspace run covers pnp-alloc. This binary exercises
       # the other real pnp_linked_allocator() result through the kind ABI.
@@ -201,7 +193,10 @@ jobs:
       #
       # Not yet run on GitHub's runners; every step of this job was reproduced
       # locally, in order. The first remote run is the confirmation.
+      # Like the webgpu and metal jobs, only when the repository variable
+      # PNP_CI_GPU is true: on a software ICD it checks no GPU.
       - name: Vulkan backend gate (software ICD)
+        if: vars.PNP_CI_GPU == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y mesa-vulkan-drivers vulkan-tools glslc

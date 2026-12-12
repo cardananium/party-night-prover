@@ -59,7 +59,7 @@ be useful, and the gates are recorded against optimised output.
   documentation, the website or the packages.
 - **Every night, and only when `main` has changed** (`nightly.yml`, then
   `conformance.yml` an hour later): what is slow or needs another platform. That
-  is the release profile, the byte gate and clippy on macOS, the Android and iOS
+  is the release profile, clippy on macOS, the Android and iOS
   builds, the Swift package, the emulator and simulator proofs, the threads
   modules, and the full conformance run.
 - **On a tag `v*`**: `conformance.yml` in full, `release.yml`, and the site's

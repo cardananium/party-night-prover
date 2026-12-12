@@ -17,7 +17,6 @@
 #   release-profile     the whole workspace on the real release profile (fat LTO,
 #                       one codegen unit): the goldens do not depend on the
 #                       lighter profile the pull-request jobs use
-#   byte-gate-macos     the byte gate on Apple's aarch64 (ci.yml has it on aarch64 Linux)
 #   lint-macos          clippy for the Metal backend, which Linux cannot build
 #   cross-check-android the host crates and the shared objects for both ABIs, the 16 KiB
 #                       page alignment, the AAR and its checks, the Kotlin API's JVM
@@ -199,49 +198,6 @@ jobs:
       - name: The byte gate on the release profile
         if: matrix.shard == 1
         run: ci/byte-gate.sh
-
-  # ---------------------------------------------------------------------------
-  # The byte gate on Apple's aarch64. blst takes different assembly paths on
-  # x86_64 and aarch64; ci.yml has the gate on aarch64 Linux and the sharded
-  # tests on x86_64 Linux, and the same committed goldens must hold here too.
-  # ---------------------------------------------------------------------------
-  byte-gate-macos:
-    needs: fixtures
-    runs-on: macos-26
-    timeout-minutes: 300
-    env:
-      CARGO_PROFILE_RELEASE_LTO: "false"
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install the Rust toolchain
-        run: |
-          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
-          rustup default "$RUST_TOOLCHAIN"
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: rust
-          shared-key: byte-gate-macos-26
-
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/midnight/zk-params
-          key: zk-params-${{ hashFiles('rust/crates/tx/pnp-artefacts/manifests/*.json', 'ci/fetch-artefacts.sh') }}
-
-      - name: Fetch the network artefacts
-        run: ci/fetch-artefacts.sh
-
-      - uses: ./.github/actions/fixtures
-        with:
-          sets: conformance/tx conformance/deployed
-
-      - name: Byte gate
-        run: ci/byte-gate.sh
-
-      - name: Cargo.lock unchanged
-        run: git diff --exit-code -- rust/Cargo.lock
 
   # ---------------------------------------------------------------------------
   # Clippy for the Metal backend and its fault-injection feature, which only

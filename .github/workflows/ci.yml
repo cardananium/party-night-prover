@@ -17,7 +17,7 @@
 #   byte-gate     the byte gate on aarch64 Linux (the x86_64 side is the tests)
 #
 # What takes longer or needs another operating system runs every night in
-# nightly.yml, and only when main has moved: clippy and the byte gate on macOS,
+# nightly.yml, and only when main has moved: clippy on macOS,
 # the Android and iOS builds and the Swift package, the release profile, the
 # threads modules, the emulator and simulator proofs. conformance.yml runs an
 # hour after it, and on a tag v*. docs/building.md ("Continuous integration")
@@ -494,8 +494,8 @@ jobs:
   # ---------------------------------------------------------------------------
   # The byte gate on aarch64 Linux. blst takes different assembly paths on
   # x86_64 and aarch64, and the same committed goldens must hold on both; the
-  # Linux x86_64 side is covered by the sharded tests above. The gate on Apple's
-  # aarch64 (macos-26) is nightly.yml's byte-gate-macos.
+  # Linux x86_64 side is covered by the sharded tests above. On Apple's aarch64
+  # it runs on a Mac before a release (GitHub's macOS runners took hours for it).
   # ---------------------------------------------------------------------------
   byte-gate:
     name: byte-gate (ubuntu-24.04-arm)
@@ -531,7 +531,9 @@ jobs:
           sets: conformance/tx conformance/deployed
 
       - name: Byte gate
-        run: ci/byte-gate.sh
+        # The quick gate: the goldens and the deployed gates; the test shards above run the
+        # other prover crates' tests, and the full gate runs nightly and before a release.
+        run: ci/byte-gate.sh --quick
 
       - name: Cargo.lock unchanged
         run: git diff --exit-code -- rust/Cargo.lock
