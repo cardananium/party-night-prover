@@ -156,6 +156,9 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       PNP_ALLOW_NO_GPU: "1"
+      # Two crates at a time: the test binaries' fat-LTO links, four at once, ran the
+      # 16 GB runner out of memory until GitHub shut it down (shards 1 and 3 at 0.1.2).
+      CARGO_BUILD_JOBS: "2"
     steps:
       - uses: actions/checkout@v4
 
