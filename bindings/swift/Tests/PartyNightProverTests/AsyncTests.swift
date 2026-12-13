@@ -13,7 +13,7 @@ final class AsyncTests: XCTestCase {
     private func prover(_ network: Network = .ledger9, gpu: GpuSelection = .processDefault,
                         deadlineMs: UInt64 = 0, pauseInBackground: Bool = true) throws -> TransactionProver {
         TransactionProver(network: network, artefactDir: try Support.artefacts(network),
-                          scratchDir: Support.scratch, deadlineMs: deadlineMs, gpu: gpu,
+                          scratchDir: Support.scratch, deadlineMs: deadlineMs, gpu: Support.gpu(gpu),
                           pauseInBackground: pauseInBackground)
     }
 

@@ -35,6 +35,21 @@ enum Support {
     }
 
     /// Skip, or fail under `PNP_TEST_STRICT=1`.
+    /// `PNP_TEST_CPU_ONLY=1`: a simulator with no real GPU behind it. GitHub's
+    /// macOS runners have a paravirtual one, on which the simulator's Metal
+    /// host crashed while the shaders compiled (the nightly of 0.1.2). Every
+    /// prover of the tests is then on the CPU, and the tests of the GPU's
+    /// selection skip.
+    static var cpuOnly: Bool { environment["PNP_TEST_CPU_ONLY"] == "1" }
+
+    /// `selection`, or the CPU under `PNP_TEST_CPU_ONLY`.
+    static func gpu(_ selection: GpuSelection) -> GpuSelection { cpuOnly ? .cpu : selection }
+
+    /// Skips a test of the GPU's selection under `PNP_TEST_CPU_ONLY`.
+    static func needsAGpuToSelect() throws {
+        if cpuOnly { throw XCTSkip("PNP_TEST_CPU_ONLY: no GPU to select in this simulator") }
+    }
+
     static func unavailable(_ reason: String) throws -> Never {
         if strict { throw Required(reason: reason) }
         throw XCTSkip(reason)

@@ -961,6 +961,11 @@ jobs:
         run: scripts/build-xcframework.sh --bench --out "$RUNNER_TEMP/ios-bench"
 
       - name: Package tests in the simulator
+        # GitHub's macOS runners have a paravirtual GPU only, on which the simulator's
+        # Metal host crashed compiling the shaders: the tests stay on the CPU there
+        # (Metal is tested where PNP_CI_GPU says there is a GPU, and on devices).
+        env:
+          PNP_TEST_CPU_ONLY: ${{ vars.PNP_CI_GPU == 'true' && '0' || '1' }}
         run: |
           scripts/test-swift-package.sh --strict \
             --prebuilt "$RUNNER_TEMP/ios-bench" --output "$RUNNER_TEMP/swift-tests"
@@ -1069,6 +1074,11 @@ jobs:
           if-no-files-found: error
 
       - name: The Swift package's tests on the release form (simulator)
+        # GitHub's macOS runners have a paravirtual GPU only, on which the simulator's
+        # Metal host crashed compiling the shaders: the tests stay on the CPU there
+        # (Metal is tested where PNP_CI_GPU says there is a GPU, and on devices).
+        env:
+          PNP_TEST_CPU_ONLY: ${{ vars.PNP_CI_GPU == 'true' && '0' || '1' }}
         run: scripts/test-swift-package.sh --prebuilt "$RUNNER_TEMP/ios" --output "$RUNNER_TEMP/swift-tests"
 
       # The example takes the measurement build from ios/ (a checkout's own

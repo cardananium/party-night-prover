@@ -289,7 +289,11 @@ export TEST_RUNNER_PNP_TEST_OUTPUT_DIR="$TEST_OUTPUT"
 export TEST_RUNNER_PNP_TEST_STRICT="$STRICT"
 export TEST_RUNNER_PNP_TEST_NETWORK="${PNP_TEST_NETWORK:-1}"
 export TEST_RUNNER_PNP_ARTEFACT_SOURCE="${PNP_ARTEFACT_SOURCE:-}"
+# PNP_TEST_CPU_ONLY=1: every prover on the CPU and the GPU-selection tests skipped, for a
+# simulator with no real GPU behind it (CI's paravirtual one crashed the Metal host).
+export TEST_RUNNER_PNP_TEST_CPU_ONLY="${PNP_TEST_CPU_ONLY:-}"
 echo "artefacts: ${PNP_ARTEFACT_SOURCE:-the source of each network}"
+[ "${PNP_TEST_CPU_ONLY:-}" = 1 ] && echo "gpu: PNP_TEST_CPU_ONLY, every prover on the CPU"
 echo "output: $OUTPUT"
 
 cd "$ROOT"

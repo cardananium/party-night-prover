@@ -14,7 +14,7 @@ final class TransactionTests: XCTestCase {
     private func prover(_ network: Network = .ledger9, gpu: GpuSelection = .processDefault,
                         deadlineMs: UInt64 = 0) throws -> TransactionProver {
         TransactionProver(network: network, artefactDir: try Support.artefacts(network),
-                          scratchDir: Support.scratch, deadlineMs: deadlineMs, gpu: gpu)
+                          scratchDir: Support.scratch, deadlineMs: deadlineMs, gpu: Support.gpu(gpu))
     }
 
     // MARK: Ledger 9, the default
@@ -194,6 +194,7 @@ final class TransactionTests: XCTestCase {
     /// default selection and one with `.unchanged` prove on the CPU, and only
     /// an explicit mode replaces the choice.
     func testAnAppsSelectionStands() throws {
+        try Support.needsAGpuToSelect()
         let tx = try Support.fixture("ledger9-shielded-transfer.unproven")
         defer { _ = try? Gpu.select(.auto) }
         try Gpu.select(.cpu)
@@ -238,6 +239,7 @@ final class TransactionTests: XCTestCase {
     /// and the shaders compiled from source (`cache_fallback` 1). Reported, and
     /// held only on a device.
     func testMetalLibraryOrigin() throws {
+        try Support.needsAGpuToSelect()
         #if canImport(PnpBench)
         let tx = try Support.fixture("ledger9-shielded-transfer.unproven")
         _ = try prover(gpu: .gpu).proveTransaction(tx)

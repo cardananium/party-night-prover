@@ -325,12 +325,15 @@ jobs:
       - name: The Swift package's tests against the release archive (simulator)
         env:
           PNP_TEST_NETWORK: "0"
+          # The runner's GPU is paravirtual: on the CPU, as in the nightly.
+          PNP_TEST_CPU_ONLY: ${{ vars.PNP_CI_GPU == 'true' && '0' || '1' }}
         run: |
           scripts/test-swift-package.sh --prebuilt "$RUNNER_TEMP/ios" --output "$RUNNER_TEMP/ios-tests"
 
       - name: The byte gate, on a measurement build of the same commit (simulator)
         env:
           PNP_TEST_NETWORK: "0"
+          PNP_TEST_CPU_ONLY: ${{ vars.PNP_CI_GPU == 'true' && '0' || '1' }}
         run: |
           scripts/build-xcframework.sh --bench --out "$RUNNER_TEMP/ios-bench"
           scripts/test-swift-package.sh --strict --prebuilt "$RUNNER_TEMP/ios-bench" \

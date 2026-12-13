@@ -8,6 +8,7 @@ import XCTest
 /// whatever ran before it in the process.
 final class DefaultSelectionTests: XCTestCase {
     func testTheFirstDefaultProofProbesAndLaterOnesKeepTheChoice() throws {
+        try Support.needsAGpuToSelect()
         let tx = try Support.fixture("ledger9-shielded-transfer.unproven")
         let prover = TransactionProver(artefactDir: try Support.artefacts(.ledger9), scratchDir: Support.scratch)
         XCTAssertEqual(prover.gpu, .processDefault)
